@@ -632,5 +632,7 @@ from input capture happens in between invocations of the User Code.
 ## <Even more intensely WIP stuff below here>
 
 object reference representation details
+
 Channel and inter-Cluster connection logic
+
 handling promises and eventual send
