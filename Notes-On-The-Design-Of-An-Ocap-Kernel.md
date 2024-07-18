@@ -525,36 +525,36 @@ progress right now.
 ##### Cluster Management
 
 - _StartKernel*_ -- Launch a new Kernel process for a Cluster
-  1. Establish a connection to Kernel's Console Daemon.
-  2. Interrogate Kernel's persistent storage to determine the state of its
+    1. Establish a connection to Kernel's Console Daemon.
+    2. Interrogate Kernel's persistent storage to determine the state of its
      Cluster.  If the Kernel is being launched as a part of the launch of a new
      Cluster (indicated by absence of such state), initialize persistent state
      with:
-    1. New Cluster ID
-    2. Empty extant Vats set
-    3. Empty extant Channels set
-  3. If there was already a running Kernel process with this Cluster's Cluster
+        1. New Cluster ID
+        2. Empty extant Vats set
+        3. Empty extant Channels set
+    3. If there was already a running Kernel process with this Cluster's Cluster
      ID:
-    1. Send error feedback to the Console
-    2. Exit
-  4. For each extant Vat:
-    1. If the corresponding Vat process is already running: connect to the running Vat process
-    * If not: launch a new Vat process
-  5. For each extant Channel:
-    1. Attempt to reopen the Channel
-    2. If this succeeds: resynchronize the message streams to and from the
+        1. Send error feedback to the Console
+        2. Exit
+    4. For each extant Vat:
+        1. If the corresponding Vat process is already running: connect to the running Vat process
+        * If not: launch a new Vat process
+    5. For each extant Channel:
+        1. Attempt to reopen the Channel
+        2. If this succeeds: resynchronize the message streams to and from the
          corresponding remote Clusters according to the Ken protocol.
-    * If this fails:
-      1. Destroy the Channel
-      2. Send appropriate error feedback to the Console
+        * If this fails:
+            1. Destroy the Channel
+            2. Send appropriate error feedback to the Console
 
-  \* Note: this operation is not exposed on any Kernel interface, since it
-  cannot be invoked by sending a message to the Kernel: by definition, at the
-  time the operation is initiated there is no Kernel to send a message to.
-  Instead, it is the operation implied by launching the Kernel application at
-  the operating system level in the first place.  Parameters governing the
-  operation are passed as command line arguments rather than as message
-  arguments.
+    \* Note: this operation is not exposed on any Kernel interface, since it
+    cannot be invoked by sending a message to the Kernel: by definition, at the
+    time the operation is initiated there is no Kernel to send a message to.
+    Instead, it is the operation implied by launching the Kernel application at
+    the operating system level in the first place.    Parameters governing the
+    operation are passed as command line arguments rather than as message
+    arguments.
 
 - _StopCluster_ -- Shutdown all of a Cluster's processes in way that can be restarted
 - _TerminateCluster_ -- Shutdown all of a Clusters's process and reclaim its resources
