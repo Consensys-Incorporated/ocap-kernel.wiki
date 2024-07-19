@@ -473,7 +473,7 @@ since among the most common and important kinds of things being transported by
 messages between components are messages between Objects, but these are
 "messages" at two different levels of abstraction.  When helpful for clarity I
 will sometimes refer to **SYSTEM MESSAGES** or **OBJECT MESSAGES** to
-disambiguate what is being talked about.  All the traffic on these interfaces
+disambiguate what is being talked about.  All the traffic on the interfaces
 described in this section consists of System Messages; some of these System
 Messages will carry Object Messages in their payloads.
 
@@ -489,8 +489,9 @@ the allowed messages in each direction are and what operations they invoke.
 Every component implements some set of operations, some of which may be made
 available on more than one of its interfaces.  In this sense, operations and
 interfaces are somewhat orthogonal, despite many operations being
-interface-specific.  Consequently, we will present operations and interfaces in
-separate sections as we describe the various components below.
+interface-specific.  Consequently, we will describe the various components below
+in terms of the operations they provide, while separately indicating which
+interfaces those operations are exposed on.
 
 ### Kernel
 
@@ -498,8 +499,22 @@ The Kernel interacts with three different (kinds of) entities via three
 different interfaces:
 
 - Console (via the Console Daemon) to Kernel **C->K**
-- Vats (via a Vat Supervisor) to Kernel **V->K**
+- Vats (via a Vat's Supervisor) to Kernel **V->K**
 - Remote Cluster (via a Channel) to Kernel the **R->K**
+
+In the individual operation descriptions, each operation will be tagged with
+markers indicating which interface or interfaces expose it and how:
+
+- **C** - the C->K interface
+- **V** - the V->K interface
+- **R** - the R->K interface
+- **I** - internal, meaning that in addition to its appearance in one or more of
+  the regular Kernel interfaces, the operation is also employed as a
+  compositional building block in the realization of other operations
+- **O** - ocap, meaning the operation is made available on the V->K and/or R->K
+  interfaces as a (potentially revocable) object capability that allows the
+  operation to be invoked by code running within a Vat or remote Cluster to
+  which the capability has been specfically granted
 
 Inbound to the Kernel, messages are consumed eagerly (though subject to rate
 limiting to protect against attacks on availability) from the connection upon
@@ -522,30 +537,33 @@ progress right now.
 
 #### Kernel Operations
 
+For expository purposes, the various Kernel operations are presented in
+functional groups.  This grouping does not imply any deeper semantics.
+
 ##### Cluster Management
 
-- _StartKernel*_ -- Launch a new Kernel process for a Cluster
+- _StartCluster*_ **C** -- Launch a new Kernel process for a Cluster
     1. Establish a connection to Kernel's Console Daemon.
     2. Interrogate Kernel's persistent storage to determine the state of its
      Cluster.  If the Kernel is being launched as a part of the launch of a new
      Cluster (indicated by absence of such state), initialize persistent state
      with:
         1. New Cluster ID
-        2. Empty extant Vats set
-        3. Empty extant Channels set
+        2. Empty extant Vats table
+        3. Empty extant Channels table
     3. If there was already a running Kernel process with this Cluster's Cluster
      ID:
         1. Send error feedback to the Console
         2. Exit
     4. For each extant Vat:
         1. If the corresponding Vat process is already running: connect to the running Vat process
-        * If not: launch a new Vat process
+        * If not: invoke _RestartVat_ for that Vat
     5. For each extant Channel:
-        1. Attempt to reopen the Channel
-        2. If this succeeds: resynchronize the message streams to and from the
-         corresponding remote Clusters according to the Ken protocol.
+        1. Invoke _RestartChannel_ for that Channel
+        2. If this succeeds: resynchronize the message streams to and from each
+         of the corresponding remote Clusters according to the Ken protocol.
         * If this fails:
-            1. Destroy the Channel
+            1. Invoke _TerminateChannel_ for that Channel
             2. Send appropriate error feedback to the Console
 
     \* Note: this operation is not exposed on any Kernel interface, since it
@@ -556,77 +574,166 @@ progress right now.
     operation are passed as command line arguments rather than as message
     arguments.
 
-- _StopCluster_ -- Shutdown all of a Cluster's processes in way that can be restarted
-- _TerminateCluster_ -- Shutdown all of a Clusters's process and reclaim its resources
+- _StopCluster_ **C** -- Shutdown all of a Cluster's processes in way that can be
+  restarted
+    1. For each extant Channel, stop the Channel
+    2. For each extant Vat:
+        1. Invoke _StopVat_ for that Vat
+        2. Await _ReceiveCrankCompletion_ for _StopVat_ for that Vat
+    3. Checkpoint Kernel state
+    4. Exit
+
+- _TerminateCluster_ **C** -- Permanently shutdown all of a Clusters's processes and
+  reclaim its resources
+   1. For each extant Channel, invoke _TerminateChannel_ for that Channel
+   2. For each extant Vat, invoke _TerminateVat_ for that Vat
+   3. Delete Kernel's persistant state
+   4. Exit
 
 ##### Vat Management
 
-- _LaunchVat_ -- Create a new Vat and start it running in a process
-- _StopVat_ -- Shutdown a Vat process retaining its persistent state
-- _UpdateVat_ -- Replace a Vat's code without loss of persistent state
-- _RestartVat_ -- Restart a previously shutdown Vat from its persistent state
-- _Pause Vat*_ -- Shutdown a Vat process in a way that retains its in-memory state
-- _Resume Vat*_ -- Restart a previously shutdown Vat, reloading its in-memory state
-- _Terminate Vat_ -- Shutdown a Vat process and discard its persistent state
+- _LaunchVat_ **C, O** -- Create a new Vat and start it running in a process
+    1. Start an instance of the Supervisor application, passing it:
+        * a flag indicating that it should start a new Vat instance
+        * a pathname or bundle that the Vat is to execute as its User Code
+        * any additional configured initialization parameters for the Vat
+          instance
+    2. Add the newly launched Vat to the Kernel's extant Vats table
+- _StopVat_ **C** -- Shutdown a Vat process, retaining its persistent state
+    1. Invoke _StopVat_ on the Vat
+    2. Await _ReceiveCrankCompletion_ for _StopVat_ for the Vat
+    3. Update the Vat's run state in the extant Vats table to note that it is stopped
+- _UpdateVat_ **C, O** -- Replace a Vat's code without loss of persistent state
+    1. Start an instance of the Supervisor application, passing it:
+        * a flag indicating that it should restart an existing Vat instance
+        * a pathname or bundle that the Vat is to execute as its User Code
+        * any additional configured update parameters for the Vat instance
+    2. Update the Vat's run state in the extant Vats table to note that it is running
+- _RestartVat_ **C, I** -- Restart a previously shutdown Vat from its persistent state
+    1. Start an instance of the Supervisor application, passing it:
+        * a flag indicating that it should restart an existing Vat instance
+    2. Update the Vat's run state in the extant Vats table to note that it is running
+- _Pause Vat*_ **C, I** -- Shutdown a Vat process in a way that retains its in-memory state
+- _Resume Vat*_ **C, I** -- Restart a previously shutdown Vat, reloading its in-memory state
+- _Terminate Vat_ **C, I, O** -- Shutdown a Vat process and discard its persistent state
+    1. Invoke _StopVat_ on the Vat
+    2. For each Cluster the the Vat has exported remote References to: invoke
+       _DropExports_ on all such References, via the corresponding Channel
+    3. For each Cluster the the Vat has imported remote References to: invoke
+       _DropImports_ on all such References, via the corresponding Channel
+    4. Remove the Vat from the extant Vats table
+
+##### Channel Management
+- _StartChannel_ **C, I, O** -- Create a Channel to some remote Cluster
+    1. If there is already a Channel to the Cluster, fail
+    2. Open a connection to the Cluster
+    3. If this succeeds:
+        1. Construct a new Channel with the connection
+        2. Add the new Channel to the Kernel's extant Channels table
+    * If this fails, fail
+- _StopChannel_ **C, I** -- Disconnect a Channel, retaining the option to reconnect it
+    1. Drop the Channel's connection
+    2. Update the Channel's state in the extant Channels table to note that it
+       is closed
+- _RestartChannel_ **C, I** -- Reconnect a stopped Channel
+    1. Open a connection to the Cluster
+    2. If this succeeds: update the Channel's state in the extant Channels table
+       to note that it is open
+    * If this fails, fail
+- _TerminateChannel_ **C, I, O** -- Permanently disconnect a Channel with no option to
+  reconnect it
+    1. Send a _TerminateChannel_ message over the Channel to the remote Cluster
+    2. Drop the Channel's connection
+    3. For each Vat exporting References to the remote Cluster: invoke
+       _RetireExports_ on all such exports from that Vat
+    4. For each Vat importing References from the remote Cluster: invoke
+       _RetireImports_ on all such imports from the Vat
+    5. Remove the Channel from the extant Channels Table
 
 ##### Code Execution
 
-- _OcapURLToObjectReference_ -- Given an Object Reference, provide an equivalent
+- _OcapURLToObjectReference_ **C, O** -- Given an Object Reference, provide an equivalent
   Ocap URL
-- _ObjectReferenceToOcapURL_ -- Given an Ocap URL, provide the corresponding
+- _ObjectReferenceToOcapURL_ **C, O** -- Given an Ocap URL, provide the corresponding
   Object Reference
-- _DeliverObjectMessage_ -- Deliver an Object Message to the appropriate Vat
-- _NotifyPromiseSettlement_ -- Deliver a promise resolution/rejection to the
+- _DeliverObjectMessage_ **C, V, R** -- Deliver an Object Message to the appropriate Vat
+- _NotifyPromiseSettlement_ **C, V, R** -- Deliver a promise resolution/rejection to the
   appropriate Vat
-- _ReceiveCrankCompletion_ -- Accept the results from a Vat of processing an
+- _ReceiveCrankCompletion_ **V** -- Accept the results from a Vat of processing an
   Object Message or promise settlement, consisting of: result status, Object
   Message sends, and promise settlements
-- _DropImports_ -- Note that a Vat will no longer Reference some Object
-- _RetireImports_ -- Note that a Vat will no longer recognize some Object
-- _DropExports_ -- Note that a Vat no longer contains some Object
-- _RetireExports_ -- Note that a Vat may no longer Reference some Object
+- _DropImports_ **V, R, I** -- Note that a Vat will no longer Reference some Object
+- _RetireImports_ **V, R, I** -- Note that a Vat will no longer recognize some Object
+- _DropExports_ **V, R, I** -- Note that a Vat no longer contains some Object
+- _RetireExports_ **V, R, I** -- Note that a Vat may no longer Reference some Object
 
 ##### Debugging and Development
 
-- _ListVats_ -- Provide a list of all extant Vats, with accompanying descriptive metadata
-- _ListChannels_ -- Provide a list of all extant Channels, with accompanying
+- _ListVats_ **C** -- Provide a list of all extant Vats, with accompanying descriptive metadata
+- _ListChannels_ **C** -- Provide a list of all extant Channels, with accompanying
   descriptive metadata
-- _DebugVat_ -- Command a Vat to make itself available to the/a JavaScript debugger
-- _DumpVatInfo_ -- Provide a bundle of info about a Vat, including its c-lists
+- _DebugVat_ **C** -- Command a Vat to make itself available to the/a JavaScript debugger
+- _DumpVatInfo_ **C** -- Provide a bundle of info about a Vat, including its c-lists
   and persistent state
-- _DumpKernelInfo_ -- Provide a bundle of info about the Kernel, including its
+- _DumpKernelInfo_ **C** -- Provide a bundle of info about the Kernel, including its
   persistent state
-- _DumpChannelInfo_ -- Provide a bundle of info about a Channel, including its c-lists
-
-#### C->K Interface
-
-#### V->K Interface
-
-#### R->K Interface
+- _DumpChannelInfo_ **C** -- Provide a bundle of info about a Channel, including its c-lists
 
 ### Vats
 
-Vats interact with two different (kinds of) entities via two different
-interfaces:
+A Vat is made up of the Supervisor and the User Code.  Unlike most of the other
+components, the Supervisor and the User Code are together regarded as a single
+intentional unit, the Vat.  While the User Code actually does whatever job that
+particular Vat has been put in place to do, the User Code itself is (usually)
+untrusted, since it can contain unknown code coming from anywhere. The role of
+the Supervisor is to provide a trusted intermediary between the Kernel and the
+User Code.
 
-- Kernel to Vat Supervisor **K->V**
-- Vat Supervisor to User Code **V->U**
+Operation of a Vat involves three interfaces:
 
-The K->V interface is how the outside world talks to a Vat, while the V->U
-interface is strictly internal to the Vat.
+- The Kernel to Supervisor interface **K->V**
+- The Supervisor to User Code interface **V->U**
+- The User Code to Supervisor interface **U->V**
+
+The K->V interface is how the outside world talks to a Vat, while
+
+The Supervisor handles all interactions with the Kernel on behalf of its Vat. It
+receives System Messages from the Kernel via the Vat's **K->V** interface, while
+it sends messages to the Kernel via the Kernel's **V->K** interface.
+
+The V->U and U->V interfaces are strictly internal to the Vat.
 
 Unlike almost all the other interfaces in this design, the V->U interface is an
 asynchronous function call interface rather than a serialized data stream. The
-Vat Supervisor dequeues an event from its run queue, dispatches it to the User
-Code, which then processes it to completion and returns to the Supervisor.
-Aside from the Supervisor reading from the Kernel connection and capturing
-System Messages in its run queue, at any given time either the Vat Supervisor
-has agency or the User Code does, but never both.  All Supervisor activity aside
-from input capture happens in between invocations of the User Code.
+Supervisor dequeues an event from its run queue (put there by System Messages
+received over the K->V interface) and dispatches it to the User Code, which then
+processes it to completion and returns to the Supervisor.
 
-#### Vat Supervisor
+The U->V interface is a synchronous function call interface that the Supervisor
+provides to the User Code as part of the Vat startup procedure.  It is how the
+Supervisor provides various services to the User Code, such as the ability
+to send Object Messages.
 
-#### User Code
+All Supervisor activity aside from I/O (i.e., reading System Messages from the
+Kernel to Vat connection and capturing them in the Vat's run queue) happens when
+the Supervisor has agency, either between invocations of the User Code or during
+execution of one of the service functions on the U->V interface.  At any given
+time either the Supervisor has agency or the User Code does, but never both.
+This is important because while Supervisor code is running it cannot be
+interfered with by concurrent execution User Code. More importantly, once the
+User Code has completed processing an event the Supervisor can be assured that
+no additional User Code will run until such a time as the Supervisor chooses to
+allow it.
+
+Unlike the Kernel's interfaces, the sets of operations exposed on the three Vat
+interfaces are disjoint.  In other words, each interface presents a unique and
+distinct group of operations.
+
+#### Kernel to Supervisor Operations K->V
+
+#### Supervisor to User Code Operations V->U
+
+#### User Code to Supervisor Operations (Syscalls) U->V
 
 
 ## <Even more intensely WIP stuff below here>
