@@ -2,6 +2,26 @@
 
 @Chip Morningstar
 
+### Weaselly Disclaimer
+
+This document has been posted primarily to make it available to the Ocap Kernel
+team, both to help my teammates stay aware of what I'm doing and to get their
+feedback.  However, I still appreciate feedback from anybody else who has the
+time and energy to go down into the rabbit hole, regardless of who they are or
+what part of the organization they are in.  That said, keep in mind that this is
+_very_ much a work in progress. The content here is likely to vary wildly in
+form, substance, and coherence from one day to the next, as the writing here is
+not merely a record of the emerging design but very much a part of how I work
+out my thoughts as to what the design even is.  If what you seek is some kind of
+global understanding of the design itself you might want to wait until it's more
+cooked; rest assured that I won't be quiet about it when some kind of
+good-enough-to-criticize threshold is reached (if you want to be actively
+notified at that point, just drop me a note).  If what you seek is design
+details suitable for implementation or any kind of actual close scrutiny, you
+definitely should wait until it's more complete -- in its current state this is
+much more of a think piece than a specification, however much it might at times
+resemble the latter.
+
 ## Names and Words
 
 "The naming of names is a difficult matter, it isn't just one of your holiday
@@ -599,22 +619,27 @@ functional groups.  This grouping does not imply any deeper semantics.
         * any additional configured initialization parameters for the Vat
           instance
     2. Add the newly launched Vat to the Kernel's extant Vats table
+
 - _StopVat_ **C** -- Shutdown a Vat process, retaining its persistent state
     1. Invoke _StopVat_ on the Vat
     2. Await _ReceiveCrankCompletion_ for _StopVat_ for the Vat
     3. Update the Vat's run state in the extant Vats table to note that it is stopped
+
 - _UpdateVat_ **C, O** -- Replace a Vat's code without loss of persistent state
     1. Start an instance of the Supervisor application, passing it:
         * a flag indicating that it should restart an existing Vat instance
         * a pathname or bundle that the Vat is to execute as its User Code
         * any additional configured update parameters for the Vat instance
     2. Update the Vat's run state in the extant Vats table to note that it is running
+
 - _RestartVat_ **C, I** -- Restart a previously shutdown Vat from its persistent state
     1. Start an instance of the Supervisor application, passing it:
         * a flag indicating that it should restart an existing Vat instance
     2. Update the Vat's run state in the extant Vats table to note that it is running
 - _Pause Vat*_ **C, I** -- Shutdown a Vat process in a way that retains its in-memory state
+
 - _Resume Vat*_ **C, I** -- Restart a previously shutdown Vat, reloading its in-memory state
+
 - _Terminate Vat_ **C, I, O** -- Shutdown a Vat process and discard its persistent state
     1. Invoke _StopVat_ on the Vat
     2. For each Cluster the the Vat has exported remote References to: invoke
@@ -624,6 +649,7 @@ functional groups.  This grouping does not imply any deeper semantics.
     4. Remove the Vat from the extant Vats table
 
 ##### Channel Management
+
 - _StartChannel_ **C, I, O** -- Create a Channel to some remote Cluster
     1. If there is already a Channel to the Cluster, fail
     2. Open a connection to the Cluster
@@ -631,15 +657,18 @@ functional groups.  This grouping does not imply any deeper semantics.
         1. Construct a new Channel with the connection
         2. Add the new Channel to the Kernel's extant Channels table
     * If this fails, fail
+
 - _StopChannel_ **C, I** -- Disconnect a Channel, retaining the option to reconnect it
     1. Drop the Channel's connection
     2. Update the Channel's state in the extant Channels table to note that it
        is closed
+
 - _RestartChannel_ **C, I** -- Reconnect a stopped Channel
     1. Open a connection to the Cluster
     2. If this succeeds: update the Channel's state in the extant Channels table
        to note that it is open
     * If this fails, fail
+
 - _TerminateChannel_ **C, I, O** -- Permanently disconnect a Channel with no option to
   reconnect it
     1. Send a _TerminateChannel_ message over the Channel to the remote Cluster
@@ -731,12 +760,75 @@ distinct group of operations.
 
 #### Kernel to Supervisor Operations K->V
 
+- _LaunchVat*_ -- Start an instance of the Supervisor application, passing it:
+    * a flag indicating whether it launching a new Vat instance or restarting an
+      existing Vat instance
+    * a pathname or bundle that the Vat is to execute as its User Code, or a
+      `null` indicating that an existing Vat instance should deploy the User
+      Code it already has.
+    * any additional configured initialization or update parameters for the Vat
+      instance
+
+    \* Note: this operation is not actually exposed on the K->V interface
+    proper, since it cannot be invoked by sending a message to the Vat: by
+    definition, at the time the operation is initiated there is no Vat to send a
+    message to.  Instead it is the operation implied by launching the Supervisor
+    application at the operating system level.  Parameters governing the
+    operation are pass as command line arguments rather than as message
+    arguments.
+
+- _DeliverObjectMessage_ -- Deliver an Object Message to this Vat
+- _NotifyPromiseSettlement_ -- Deliver a promise resolution/rejection to this
+  Vat
+- _StopVat_ -- Shutdown this Vat's process, retaining its persistent state
+- _TerminateVat_ -- Shutdown this Vat's process and discard its persistent state
+- _DumpVatInfo_ -- Provide a bundle of info about this Vat, including its
+  persistent state
+
 #### Supervisor to User Code Operations V->U
+
+- _Init_ -- Initialize the User Code.  The actual intialization that will be
+  done is specific to whatever the User Code is implementing; the interface
+  merely specifies a standard set of parameters including:
+    * a reference to the Supervisor services (syscall) object
+    * a flag indicating whether this is the intial launch, an ordinary restart,
+      or a restart after upgrade
+    * configured initialization/upgrade parameters
+
+- _Invoke*_ -- Invoke a function or method inside the User Code.
+- _Settle*_ -- Resolve or reject a promise contained within the User Code's
+  state, possibly triggering execution of `then` closures registered on that promise
+
+    \* Note: the _Invoke_ and _Settle_ operations are not actually entry points
+    exposed on the V->U interface per se.  Instead, they represent the actual
+    direct invocation, resolution, or rejection operations on the relevant
+    targets.  This is possible because the Supervisor and the User Code execute
+    in the same address space.  Externally initiated invocations or settlements
+    are only possible for targets that have previously been exported by the User
+    Code by earlier outbound messages or promise settlements.
 
 #### User Code to Supervisor Operations (Syscalls) U->V
 
+- _SendObjectMessage_ -- Send an Object Message to some target external to the Vat
+- _SettlePromise_ -- Notify the world outside the Vat of the settlement of some
+  previously exported promise
+- _Exit_ -- Permanently shutdown this Vat
 
-## <Even more intensely WIP stuff below here>
+    In all cases the actions initiated by User Code invocations of U->V
+    operations do not take place immediately.  Instead, they are accumulated
+    into the crank completion record for whatever crank the Vat is currently
+    executing, and will be acted on collectively when the User Code finishes and
+    surrenders agency to the Supervisor. At that time the actions will be
+    executed by the Supervisor or relayed in a bundle to the Kernel via the
+    Kernel's _ReceiveCrankCompletion_ operation as part of executing the ken
+    protocol on the Vat's behalf.
+
+
+## <WIP todo notes>
+
+get straight on import/export drop/retire logic
+
+ken protocol - what and how
 
 object reference representation details
 
