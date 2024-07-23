@@ -272,7 +272,7 @@ creator Object as the return value from its invocation of the Vat creation
 operation.  If the Vat was created by an action of the user using the Console,
 the Root Object Reference is placed into the user's power box for potential
 future use in operations commanded via the Console (see the discussion of power
-boxes and petnames below).
+boxes and Petnames below).
 
 The logic for messages between Objects in separate Clusters does not map
 directly to that for messages between Objects in Vats within the same Cluster.
@@ -361,8 +361,8 @@ possible forms an Object Reference may take depending on context:
 
 - A **PETNAME** is a human readable, human meaningful, user assigned label that
   designates an Object within the scope of a given Cluster's Console.
-  Internally, the Console maintains a table mapping these labels to Krefs or
-  Rrefs. Petnames may manifest as textual names, such as a user might type or
+  Internally, the Console maintains a table mapping these labels to
+  Krefs. Petnames may manifest as textual names, such as a user might type or
   paste into a text input box on a web form, or draggable labels (with
   distinguishing text, icons, or both) that can be manipulated as part of an
   interactive Console GUI, or they might take some other form depending on the
@@ -562,7 +562,7 @@ functional groups.  This grouping does not imply any deeper semantics.
 
 ##### Cluster Management
 
-- _StartCluster*_ **C** -- Launch a new Kernel process for a Cluster
+- _StartCluster*_ **[C]** -- Launch a new Kernel process for a Cluster
     1. Establish a connection to Kernel's Console Daemon.
     2. Interrogate Kernel's persistent storage to determine the state of its
      Cluster.  If the Kernel is being launched as a part of the launch of a new
@@ -594,7 +594,7 @@ functional groups.  This grouping does not imply any deeper semantics.
     operation are passed as command line arguments rather than as message
     arguments.
 
-- _StopCluster_ **C** -- Shutdown all of a Cluster's processes in way that can be
+- _StopCluster_ **[C]** -- Shutdown all of a Cluster's processes in way that can be
   restarted
     1. For each extant Channel, stop the Channel
     2. For each extant Vat:
@@ -603,7 +603,7 @@ functional groups.  This grouping does not imply any deeper semantics.
     3. Checkpoint Kernel state
     4. Exit
 
-- _TerminateCluster_ **C** -- Permanently shutdown all of a Clusters's processes and
+- _TerminateCluster_ **[C]** -- Permanently shutdown all of a Clusters's processes and
   reclaim its resources
    1. For each extant Channel, invoke _TerminateChannel_ for that Channel
    2. For each extant Vat, invoke _TerminateVat_ for that Vat
@@ -612,7 +612,7 @@ functional groups.  This grouping does not imply any deeper semantics.
 
 ##### Vat Management
 
-- _LaunchVat_ **C, O** -- Create a new Vat and start it running in a process
+- _LaunchVat_ **[C, O]** -- Create a new Vat and start it running in a process
     1. Start an instance of the Supervisor application, passing it:
         * a flag indicating that it should start a new Vat instance
         * a pathname or bundle that the Vat is to execute as its User Code
@@ -620,27 +620,27 @@ functional groups.  This grouping does not imply any deeper semantics.
           instance
     2. Add the newly launched Vat to the Kernel's extant Vats table
 
-- _StopVat_ **C** -- Shutdown a Vat process, retaining its persistent state
+- _StopVat_ **[C]** -- Shutdown a Vat process, retaining its persistent state
     1. Invoke _StopVat_ on the Vat
     2. Await _ReceiveCrankCompletion_ for _StopVat_ for the Vat
     3. Update the Vat's run state in the extant Vats table to note that it is stopped
 
-- _UpdateVat_ **C, O** -- Replace a Vat's code without loss of persistent state
+- _UpdateVat_ **[C, O]** -- Replace a Vat's code without loss of persistent state
     1. Start an instance of the Supervisor application, passing it:
         * a flag indicating that it should restart an existing Vat instance
         * a pathname or bundle that the Vat is to execute as its User Code
         * any additional configured update parameters for the Vat instance
     2. Update the Vat's run state in the extant Vats table to note that it is running
 
-- _RestartVat_ **C, I** -- Restart a previously shutdown Vat from its persistent state
+- _RestartVat_ **[C, I]** -- Restart a previously shutdown Vat from its persistent state
     1. Start an instance of the Supervisor application, passing it:
         * a flag indicating that it should restart an existing Vat instance
     2. Update the Vat's run state in the extant Vats table to note that it is running
-- _Pause Vat*_ **C, I** -- Shutdown a Vat process in a way that retains its in-memory state
+- _Pause Vat*_ **[C, I]** -- Shutdown a Vat process in a way that retains its in-memory state
 
-- _Resume Vat*_ **C, I** -- Restart a previously shutdown Vat, reloading its in-memory state
+- _Resume Vat*_ **[C, I]** -- Restart a previously shutdown Vat, reloading its in-memory state
 
-- _Terminate Vat_ **C, I, O** -- Shutdown a Vat process and discard its persistent state
+- _Terminate Vat_ **[C, I, O]** -- Shutdown a Vat process and discard its persistent state
     1. Invoke _StopVat_ on the Vat
     2. For each Cluster the the Vat has exported remote References to: invoke
        _DropExports_ on all such References, via the corresponding Channel
@@ -650,7 +650,7 @@ functional groups.  This grouping does not imply any deeper semantics.
 
 ##### Channel Management
 
-- _StartChannel_ **C, I, O** -- Create a Channel to some remote Cluster
+- _StartChannel_ **[C, I, O]** -- Create a Channel to some remote Cluster
     1. If there is already a Channel to the Cluster, fail
     2. Open a connection to the Cluster
     3. If this succeeds:
@@ -658,18 +658,18 @@ functional groups.  This grouping does not imply any deeper semantics.
         2. Add the new Channel to the Kernel's extant Channels table
     * If this fails, fail
 
-- _StopChannel_ **C, I** -- Disconnect a Channel, retaining the option to reconnect it
+- _StopChannel_ **[C, I]** -- Disconnect a Channel, retaining the option to reconnect it
     1. Drop the Channel's connection
     2. Update the Channel's state in the extant Channels table to note that it
        is closed
 
-- _RestartChannel_ **C, I** -- Reconnect a stopped Channel
+- _RestartChannel_ **[C, I]** -- Reconnect a stopped Channel
     1. Open a connection to the Cluster
     2. If this succeeds: update the Channel's state in the extant Channels table
        to note that it is open
     * If this fails, fail
 
-- _TerminateChannel_ **C, I, O** -- Permanently disconnect a Channel with no option to
+- _TerminateChannel_ **[C, I, O]** -- Permanently disconnect a Channel with no option to
   reconnect it
     1. Send a _TerminateChannel_ message over the Channel to the remote Cluster
     2. Drop the Channel's connection
@@ -681,32 +681,32 @@ functional groups.  This grouping does not imply any deeper semantics.
 
 ##### Code Execution
 
-- _OcapURLToObjectReference_ **C, O** -- Given an Object Reference, provide an equivalent
+- _OcapURLToObjectReference_ **[C, O]** -- Given an Object Reference, provide an equivalent
   Ocap URL
-- _ObjectReferenceToOcapURL_ **C, O** -- Given an Ocap URL, provide the corresponding
+- _ObjectReferenceToOcapURL_ **[C, O]** -- Given an Ocap URL, provide the corresponding
   Object Reference
-- _DeliverObjectMessage_ **C, V, R** -- Deliver an Object Message to the appropriate Vat
-- _NotifyPromiseSettlement_ **C, V, R** -- Deliver a promise resolution/rejection to the
+- _DeliverObjectMessage_ **[C, V, R]** -- Deliver an Object Message to the appropriate Vat
+- _NotifyPromiseSettlement_ **[C, V, R]** -- Deliver a promise resolution/rejection to the
   appropriate Vat
-- _ReceiveCrankCompletion_ **V** -- Accept the results from a Vat of processing an
+- _ReceiveCrankCompletion_ **[V]** -- Accept the results from a Vat of processing an
   Object Message or promise settlement, consisting of: result status, Object
   Message sends, and promise settlements
-- _DropImports_ **V, R, I** -- Note that a Vat will no longer Reference some Object
-- _RetireImports_ **V, R, I** -- Note that a Vat will no longer recognize some Object
-- _DropExports_ **V, R, I** -- Note that a Vat no longer contains some Object
-- _RetireExports_ **V, R, I** -- Note that a Vat may no longer Reference some Object
+- _DropImports_ **[V, R, I]** -- Note that a Vat will no longer Reference some Object
+- _RetireImports_ **[V, R, I]** -- Note that a Vat will no longer recognize some Object
+- _DropExports_ **[V, R, I]** -- Note that a Vat no longer contains some Object
+- _RetireExports_ **[V, R, I]** -- Note that a Vat may no longer Reference some Object
 
 ##### Debugging and Development
 
-- _ListVats_ **C** -- Provide a list of all extant Vats, with accompanying descriptive metadata
-- _ListChannels_ **C** -- Provide a list of all extant Channels, with accompanying
+- _ListVats_ **[C]** -- Provide a list of all extant Vats, with accompanying descriptive metadata
+- _ListChannels_ **[C]** -- Provide a list of all extant Channels, with accompanying
   descriptive metadata
-- _DebugVat_ **C** -- Command a Vat to make itself available to the/a JavaScript debugger
-- _DumpVatInfo_ **C** -- Provide a bundle of info about a Vat, including its c-lists
+- _DebugVat_ **[C]** -- Command a Vat to make itself available to the/a JavaScript debugger
+- _DumpVatInfo_ **[C]** -- Provide a bundle of info about a Vat, including its c-lists
   and persistent state
-- _DumpKernelInfo_ **C** -- Provide a bundle of info about the Kernel, including its
+- _DumpKernelInfo_ **[C]** -- Provide a bundle of info about the Kernel, including its
   persistent state
-- _DumpChannelInfo_ **C** -- Provide a bundle of info about a Channel, including its c-lists
+- _DumpChannelInfo_ **[C]** -- Provide a bundle of info about a Channel, including its c-lists
 
 ### Vats
 
@@ -724,11 +724,10 @@ Operation of a Vat involves three interfaces:
 - The Supervisor to User Code interface **V->U**
 - The User Code to Supervisor interface **U->V**
 
-The K->V interface is how the outside world talks to a Vat, while
-
-The Supervisor handles all interactions with the Kernel on behalf of its Vat. It
-receives System Messages from the Kernel via the Vat's **K->V** interface, while
-it sends messages to the Kernel via the Kernel's **V->K** interface.
+The K->V interface is how the outside world talks to a Vat.  The Supervisor
+handles all interactions with the Kernel on behalf of its Vat. It receives
+System Messages from the Kernel via the Vat's **K->V** interface, while it sends
+messages to the Kernel via the Kernel's **V->K** interface.
 
 The V->U and U->V interfaces are strictly internal to the Vat.
 
@@ -824,7 +823,84 @@ distinct group of operations.
     protocol on the Vat's behalf.
 
 
-## <WIP todo notes>
+### Console
+
+As described above, the Console consists of two components, the Console Daemon
+and the Console UI. In terms of the overall system design, we have little to say
+in this section about the Console UI aside from the interface that the Console
+Daemon exposes to it.  This is not to say the Console UI design is not vitally
+important, but in considering its design we are principally concerned with
+usability rather than fundamental semantics.  Moreover, as previously explained,
+we expect there to be multiple flavors of Console UI for different kinds of
+users and for different purposes, so even in a mature system there's no
+definitive design to specify.
+
+The Console Deamon exists principally to mediate access to the Cluster in terms
+of Petnames rather than raw, low-level Object References.  It runs as an
+independent process so that the mapping table can be managed independent of the
+comings and goings of Console UI instances. (***OPEN DESIGN QUESTION**: Might
+the Console Deaemon be better conceptualized not as a background process but as
+a Kernel interface library (to be linked directly into individual Console UI
+implementations) that accesses a shared Petname table database? This might
+simplify some things, though it would require adopting a database that supports
+concurrent access by multiple readers and writers.  I have an intuition that
+this latter approach is a potential footgun, and in particular is risky from a
+security perspective, but I don't at this time feel like I have an articulable
+justification for that intuition.  However, for the time being I'm going to
+proceed with the daemon process approach until we have a chance to discuss the
+question more deeply.*)
+
+
+The Console Daemon presents two interfaces:
+
+- Console UI to Console Daemon **X->C**
+- Kernel to Console Daemon **K->C**
+
+The X->C interface is essentially a tamed version of the C->K interface,
+exposing those Kernel operations that are suitable for direct manipulation by a
+user in form adapted to such use.
+
+The K->C interface is how the Kernel talks to the Console.  It has no actual
+operations, as things that flow from the Kernel to the Console do so in the
+context of response to C->K operations rather than the Kernel initiating the
+operation itself -- in principal the Kernel should be able run on its own for
+extended periods of time without a Console attached.
+
+#### Console UI to Console Daemon Operations X->C
+
+Essentially all of the operations described above for the Kernel that are tagged
+with **C** are replicated on the X->C interface.  The key difference is that
+Object References (as found, for example, in message deliveries) are expressed
+in terms of Petnames.
+
+Note that most of these Kernel operations are quite inappropriate for direct
+exposure to human users, but are instead made available so that the Console UI
+can implement higher-level operations that _are_ appropriate to give to people
+directly (without taking a position as to what those appropriate operations
+might or ought to be).  The exception is debugging and development tools, which
+might provide affordances for doing all kinds of things manually that normally
+would only be done by code.  However, since these are both powerful and
+potentially dangerous, the availability of such affordances should be gated by
+security checkpoints or at least buried deep in some menu, so that
+unsophisticated users (which is to say, most users) don't get entangled with
+them by accident when they don't know what they're doing, just as you wouldn't
+provide an ordinary user with a hex debugger that lets them poke directly into
+memory.
+
+The remaining operations that are unique to the X->C interface are concerned
+with managing the Console's Petname table, which maps between user-provided
+Petnames and Krefs.
+
+- _NameObject_ -- Assign a Petname (and optionally description) to an Object.
+  Note that a given Object can have more than one Petname.
+- _RenameObject_ -- Change the Petname of an Object to a different string
+- _RemovePetname_ -- Remove an entry from the Petname table.  Note that this does
+  not remove the Object itself, simply makes it inaccessible to direct
+  manipulation via the name being dropped.
+- _ListPetnames_ -- Return a list of the currently extant Petnames (and
+  optionally the descriptions that go with them)
+
+## [WIP todo notes]
 
 get straight on import/export drop/retire logic
 
