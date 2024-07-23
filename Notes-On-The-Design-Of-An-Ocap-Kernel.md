@@ -863,8 +863,9 @@ user in form adapted to such use.
 The K->C interface is how the Kernel talks to the Console.  It has no actual
 operations, as things that flow from the Kernel to the Console do so in the
 context of response to C->K operations rather than the Kernel initiating the
-operation itself -- in principal the Kernel should be able run on its own for
-extended periods of time without a Console attached.
+operation itself -- in principle the Kernel should be able run on its own for
+extended periods of time without a Console attached, so it only speaks to the
+Console when spoken to.
 
 #### Console UI to Console Daemon Operations X->C
 
