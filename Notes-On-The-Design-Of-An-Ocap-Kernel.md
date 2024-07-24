@@ -11,10 +11,10 @@ time and energy to go down into the rabbit hole, regardless of who they are or
 what part of the organization they are in.  That said, keep in mind that this is
 _very_ much a work in progress. The content here is likely to vary wildly in
 form, substance, and coherence from one day to the next, as the writing here is
-not merely a record of the emerging design but very much a part of how I work
-out my thoughts as to what the design even is.  If what you seek is some kind of
+not merely a record of my emerging design but very much a part of how I work out
+my thoughts as to what the design even is.  If what you seek is some kind of
 global understanding of the design itself you might want to wait until it's more
-cooked; rest assured that I won't be quiet about it when some kind of
+cooked; rest assured that I won't be quiet about it once some kind of
 good-enough-to-criticize threshold is reached (if you want to be actively
 notified at that point, just drop me a note).  If what you seek is design
 details suitable for implementation or any kind of actual close scrutiny, you
@@ -29,12 +29,12 @@ games." -- not T. S. Eliot
 
 We probably should pick a proper label for this thing we are creating.  We've
 been referring to it as the "ocap kernel", but I think it's more than that.
-While our team is labeled "the ocap kernel team" (and I suspect the higher
-level management discussions that lead to our being organized and tasked with
-doing this probably used this language as well), there's a distinction to be
-made between the platform as a whole and the kernel per se.  In particular, I
-expect we are headed for some kind of kernel+vats architecture.  This suggests
-that there's almost certainly going to be a component that is the trusted
+While our team is labeled "the ocap kernel team" (and I suspect the higher level
+management discussions that lead to our being organized and tasked with doing
+this probably used this language as well), there's a distinction to be made
+between the platform as a whole and the kernel per se.  In particular, I expect
+we are headed for some kind of kernel+vats architecture.  This suggests that
+there's almost certainly going to at least be a component that is the trusted
 supervisory code that lives inside the vat but above any user code.  This
 component is clearly part of our platform but definitionally is not part of the
 kernel.
@@ -82,26 +82,26 @@ as compartments, eventual messaging, and so on, as provided by the SES shim or
 the XS engine, plus various supporting packages in the Agoric `endo` repository
 for things like bundling or marshaling.  For purposes of this discussion, I'm
 going to presume that everybody generally knows what these things are and is on
-board with this approach rather than stopping to explain or justify these bits,
+board with this approach, rather than stopping to explain or justify these bits,
 except when there are nuances that merit deeper discussion (ultimately, of
 course, there will be more outward reaching documentation that explains All The
 Things, but that's for later).
 
 At the bottom we have **OBJECTS**. Because we are building in Hardened
-JavaScript, these are all JavaScript object, but for our purposes we further
-divide them into three varieties: **DATA OBJECTS**, **BEHAVIORAL OBJECTS**, and
-**ORDINARY OBJECTS**.  This distinction is relevant in the context of marshaling
-and serialization, and in the places those are used, namely messaging and
-persistence.
+JavaScript, these are all just JavaScript objects, but for our purposes we
+further divide them into three varieties: **DATA OBJECTS**, **BEHAVIORAL
+OBJECTS**, and **ORDINARY OBJECTS**.  This distinction is relevant in the
+context of marshaling and serialization, and in the places those are used,
+namely messaging and persistence.
 
 - Data Objects are passed by value; they are selfless (that is, they have no
   identity) and are described entirely by the bits from which they are
   composed. All own properties of Data Objects must be either (a) JavaScript
-  primitive values (e.g., number, string, boolean), (b) References to Behavioral
-  Objects, or (c) recursively nested Data Objects. Since Data Objects are passed
-  by value, they cannot have methods (i.e., own properties that are functions)
-  because these can't be serialized.  The prototype of a Data Object must be
-  `null` or the JavaScript built-in object `Object`.
+  primitive values (e.g., `number`, `string`, `boolean`), (b) References to
+  Behavioral Objects, or (c) recursively nested Data Objects. Since Data Objects
+  are passed by value, they cannot have methods (i.e., own properties that are
+  functions) because these can't be serialized.  The prototype of a Data Object
+  must be `null` or the JavaScript built-in object `Object`.
 
 - Behavioral Objects are passed by reference. They have identity and may have
   methods, but can have no visible state (i.e., no JavaScript own properties
@@ -110,16 +110,16 @@ persistence.
   are extremely useful as passable tokens (i.e., things that have identity and
   essentially nothing else).
 
-- Ordinary Objects are regular JavaScript objects that remain inside the vat.
+- Ordinary Objects are regular JavaScript objects that remain inside the Vat.
   They may have any mixture of JavaScript properties whatsoever but are not
   passable.
 
 Each Object resides within some **VAT**, an isolated process that can send and
-receive messages.  When a message is sent from an object in a Vat to the world
+receive messages.  When a message is sent from an Object in a Vat to the world
 outside that Vat, the message may contain **OBJECT REFERENCES** that designate
-Behavioral Objects (these are typically, but by no means necessarily, contained
-by the Vat sending the message).  When a message is received by a Vat from the
-outside world, the message may contain Object References that designate
+Behavioral Objects (which are typically, but by no means necessarily, contained
+within the Vat sending the message).  When a message is received by a Vat from
+the outside world, the message may contain Object References that designate
 Behavioral Objects contained by other Vats.  Such References can be used by code
 within the Vat as targets for future messages it might send.
 
@@ -133,7 +133,7 @@ responsible for:
   demarshaling, and dispatching these to User Code.
 
 - accepting, marshaling, and queueing messages sent from User Code to other
-  vats, then, when appropriate, dequeueing, serializing, and transmitting them
+  Vats, then, when appropriate, dequeueing, serializing, and transmitting them
   to the outside world (specifically, transmitting them via the Kernel; more on
   this shortly).
 
@@ -143,7 +143,7 @@ responsible for:
 
 - providing other system level services to User Code as we see fit to provide,
   potentially including process termination, access to other communications
-  channels (e.g., HTTP), clocks and timers, and so on. The list possible
+  channels (e.g., HTTP), clocks, timers, and so on. The list of possible
   services that might be included here is open ended and potentially large,
   though of course we'll want to constrain and thoroughly specify it in the
   final design.
@@ -156,10 +156,10 @@ privileged applications to be granted special endowments that provide
 capabilities to perform selected sensitive operations that are normally closely
 held (e.g., access to the clock or to the browser DOM).
 
-The Vats running on a given host are managed by a **KERNEL**.  The Kernel and Vats
-together are called a **CLUSTER** (note: of all the vocabulary I've been defining
-here, this is the word I'd most like to have a better alternative for).  The
-Kernel is responsible for:
+The Vats running on a given host are managed by a **KERNEL**.  The Kernel and
+Vats together are called a **CLUSTER** (note: of all the vocabulary I've been
+defining here, "Cluster" is the word I'd most like to have a better alternative
+for).  The Kernel is responsible for:
 
 - creating, loading, starting, pausing, resuming, and stopping the Vats in its
   Cluster (note that a Vat might be created as the result of extrinsic user
@@ -208,8 +208,8 @@ A Console itself consists of two parts:
   state independent of the execution state of the Kernel or any Vats.  It
   interacts with the Kernel via the Kernel Management API. Note that the Console
   Daemon needs to be independent of the Kernel because one of its jobs will be
-  launching the Cluster in the first place, prior to which there *is*) no
-  Kernel.  The Console Daemon in turn presents an API to the:
+  launching the Cluster in the first place, prior to which there *is* no Kernel.
+  The Console Daemon in turn presents an API to the:
 
 - A **CONSOLE USER INTERFACE**, a possibly ephemeral process (or a series of
   such processes over time) that actually implements the user facing controls
@@ -254,11 +254,12 @@ actual recipient.
 The primary way (aside from bootstrapping, about which more in a moment) that a
 Vat could know the identity of an Object outside itself is if the reference to
 that Object had previously been imported into the Vat as an argument of an
-earlier message, which in turn means that the Object Reference had to have been
+earlier message, which in turn means that that Object Reference had to have been
 exported by the originating Vat as part of (or prior to) sending that earlier
 message.  Export preceding import means that the Kernel is always able to
 associate any Object Reference with the Vat that exported it, and thus knows
-where to deliver any subsequent message addressed to that same Reference.
+where to deliver any subsequent message addressed to that same Reference from a
+different Vat.
 
 In order for this process of Reference begetting Reference not to lead to
 infinite regress, some kind of bootstrap mechanism is required, else there'd be
@@ -270,9 +271,9 @@ the result of the Vat creation operation.  If the Vat was created by the action
 of User Code in another Vat, this Root Object Reference is delivered to the
 creator Object as the return value from its invocation of the Vat creation
 operation.  If the Vat was created by an action of the user using the Console,
-the Root Object Reference is placed into the user's power box for potential
-future use in operations commanded via the Console (see the discussion of power
-boxes and Petnames below).
+the Root Object Reference is placed into the user's Petname table for potential
+future use in operations commanded via the Console (see the discussion of
+Petnames below).
 
 The logic for messages between Objects in separate Clusters does not map
 directly to that for messages between Objects in Vats within the same Cluster.
@@ -281,8 +282,8 @@ no way to know which of that Cluster's Vats a given Object Reference feeds into.
 On the other hand, there's no particular reason for this outside observer to
 know or care about which specific Vat it is either.  Instead, we consider the
 internal organization of a Cluster to be the Cluster's private business.
-Outside an Object's containing Cluster we only associate its Object Reference
-with the Cluster itself.  Another way of putting this is: since you don't have
+Outside an Object's containing Cluster we only associate a Reference to it with
+the Cluster itself.  Another way of putting this is: since you don't have
 visibility into the inner workings of a Cluster, you must treat all the Objects
 within the Cluster as if the Cluster was a single giant Vat, and that any
 finer-grained distinction within that Cluster that you might become aware of is
@@ -296,8 +297,8 @@ is no entity analogous to a Kernel possessing visibility onto all the Object
 Reference relationships that are in play between Clusters.  Instead, Clusters
 connect to each other in an arbitrary peer-to-peer network rather than via the
 star topology that the Kernel organizes its Vats into.  This has important
-implications with respect to the process by which connectivity between Objects
-is bootstrapped across Cluster boundaries.
+implications with respect to how connectivity between Objects is bootstrapped
+across Cluster boundaries.
 
 Whereas Vats are created by other Vats via the Kernel or by the user via the
 Console, new Clusters are created by the autonomous actions of users, external
@@ -312,16 +313,16 @@ Clusters cannot be established purely by reference passing.  Instead, we require
 some means for a Cluster's user, or software running on the user's behalf, to
 publish the equivalent of an Object Reference in a form that can be communicated
 out of band to the users of other Clusters, who in turn need a means to accept
-these and provide them as regular Object References to Objects of their own.  To
-this end, the Kernel has the capability to translate between Object References,
-which have meaning in the context of messages between Objects as represented in
-the implementation of the inter-object message passing scheme, and **OCAP
-URLS**, which are text strings that can be communicated via pretty much any
-means you like (email, SMS, PostIt notes, QR codes on the sides of buses, etc.).
-The two directions of translation (from Ocap URL to Object Reference and from
-Object Reference to Ocap URL) are treated as capabilities that are made
-available to the user via the Console.  From the Console these capabilities may
-be used directly or granted to selected Objects to which the user has access.
+these and convert them into regular Object References of their own.  To this
+end, the Kernel has the capability to translate between Object References, which
+have meaning in the context of messages between Objects as represented in the
+implementation of the inter-object message passing scheme, and **OCAP URLS**,
+which are text strings that can be communicated via pretty much any means you
+like (email, SMS, PostIt notes, QR codes on the sides of buses, etc.).  The two
+directions of translation (from Ocap URL to Object Reference and vice versa) are
+treated as capabilities that are made available to the user via the Console.
+From the Console these capabilities may be used directly or granted to selected
+Objects to which the user has access.
 
 Taken all together, the arrangements discussed above imply five different
 possible forms an Object Reference may take depending on context:
@@ -345,7 +346,7 @@ possible forms an Object Reference may take depending on context:
 - An **RREF** (short for "remote reference") designates an object within the
   scope of an established point-to-point communications Channel between two
   Clusters (more on Channels below). An Rref does not survive the Channel it is
-  associated with.  An Rref is generated when the Kernel for one Cluster exports
+  associated with. An Rref is generated when the Kernel for one Cluster exports
   an Object Reference into the Channel connecting it to the Kernel for another
   Cluster.
 
@@ -353,11 +354,12 @@ possible forms an Object Reference may take depending on context:
   in a form suitable for transmission out of band.  It incorporates addressing
   information that allows Kernel identify the Cluster containing the Object it
   refers to and create a Channel to it if one does not already exist or to
-  obtain the existing Channel if it does.  It designates an Object independent
-  of whether the Cluster containing the Object is currently available or not and
-  independent of the Channel used to establish connectivity. It cannot be used
-  to address messages directly, but can be used to establish connectivity and
-  ultimately obtain an Rref which does permit messaging.
+  obtain the existing Channel if one does.  It designates an Object in a wayt
+  that is independent of whether the Cluster containing the Object is currently
+  available or not and independent of the Channel used to establish
+  connectivity. It cannot be used to address messages directly, but can be used
+  to establish connectivity and ultimately obtain an Rref which _does_ permit
+  messaging.
 
 - A **PETNAME** is a human readable, human meaningful, user assigned label that
   designates an Object within the scope of a given Cluster's Console.
@@ -367,7 +369,12 @@ possible forms an Object Reference may take depending on context:
   distinguishing text, icons, or both) that can be manipulated as part of an
   interactive Console GUI, or they might take some other form depending on the
   Console UX design, as long as they have the property of being directly
-  meaningful to the user.
+  meaningful to the user. One user's Petname for an Object is unrelated to
+  another user's Petname for the same Object. (Note that the two users _might_
+  happen to pick the same Petname string, perhaps deriving it from some
+  functional role, known to both of them, that the Object plays in their world.
+  However, such coincidences cannot be relied on and even when they do happen no
+  deeper meaning can safely be inferred from them.)
 
 ## Inter-Cluster Communication and Ocap URLs
 
@@ -382,26 +389,27 @@ the Object References stretched over the connection and preserving unbroken
 message streams back and forth between the two endpoints.
 
 Connecting one Cluster to another requires solving two important sub-problems:
-knowing or learning where to make a network connection to (i.e., IP address and
-port number) in order to interact with the Cluster, and, once having connected,
-verifying that what one has connected to is, in fact, the Cluster one actually
-intended to connect to (or, indeed, if it is a Cluster at all).
+(a) knowing or learning where to make a network connection (i.e., what IP
+address and port number to connect to) in order to interact with the Cluster,
+and, (b) once having connected, verifying that what one has connected to is, in
+fact, the Cluster one actually intended to connect to (or, indeed, if it is a
+Cluster at all).
 
 In addition, the actual mechanism of network connectivity needs to account for
 our intention to host Clusters inside users' web browsers.  This is significant
 because browsers commonly run on machines that aren't in a position to directly
 accept incoming network connections due to network address translation, dynamic
 IP address assignment, firewalls, proxies, and all the other myriad ways that
-the IT organizations of the world have gummed up the proper functioning of IP
-networks over the years.  Unless and until proven otherwise, I'm going to assume
-we can use one of the several pre-existing solutions to this problem that clever
-people have devised rather than trying to invent our own workaround.  However,
-we do need to acknowledge that whatever solution we adopt will most likely end
-up as a key part of our network stack, since it will almost certainly need to be
-baked into our design at a fairly fundamental level.  Consequently, for the time
-being I'm just going to treat this as a solved problem, making the naive but
-useful presumption that one computer can make a connection to another at will,
-while handwaving away all the complications.
+the IT organizations of the world have gummed up the proper functioning of
+TCP/IP networks over the years.  Unless and until proven otherwise, I'm going to
+assume we can use one of the several pre-existing solutions to this problem that
+clever people have devised rather than trying to invent our own workaround.
+However, we do need to acknowledge that whatever solution we adopt will most
+likely end up as a key part of our network stack, since it will almost certainly
+need to be baked into our design at a fairly fundamental level.  Consequently,
+for the time being I'm just going to treat this as a solved problem, making the
+naive but useful presumption that one computer can make a connection to another
+at will, while handwaving away all the complications.
 
 An Ocap URL contains several distinct pieces of information:
 
@@ -508,9 +516,9 @@ Between any two kinds of components we define an interface that specifies what
 the allowed messages in each direction are and what operations they invoke.
 Every component implements some set of operations, some of which may be made
 available on more than one of its interfaces.  In this sense, operations and
-interfaces are somewhat orthogonal, despite many operations being
-interface-specific.  Consequently, we will describe the various components below
-in terms of the operations they provide, while separately indicating which
+interfaces are slightly orthogonal, despite most operations being
+interface-specific.  Consequently, we will describe the some of the components
+below in terms of the operations they provide and then separately indicate which
 interfaces those operations are exposed on.
 
 ### Kernel
@@ -518,23 +526,23 @@ interfaces those operations are exposed on.
 The Kernel interacts with three different (kinds of) entities via three
 different interfaces:
 
-- Console (via the Console Daemon) to Kernel **C->K**
-- Vats (via a Vat's Supervisor) to Kernel **V->K**
-- Remote Cluster (via a Channel) to Kernel the **R->K**
+- Console (via the Console Daemon) to Kernel: **KERNEL MANAGEMENT API**
+- Vats (via a Vat's Supervisor) to Kernel: **SYSCALL API**
+- Remote Cluster (via a Channel) to Kernel: **REMOTE API**
 
 In the individual operation descriptions, each operation will be tagged with
 markers indicating which interface or interfaces expose it and how:
 
-- **C** - the C->K interface
-- **V** - the V->K interface
-- **R** - the R->K interface
+- **C** - Console: the Kernel Management API
+- **V** - Vat: the Syscall API
+- **R** - Remote: the Remote API
 - **I** - internal, meaning that in addition to its appearance in one or more of
   the regular Kernel interfaces, the operation is also employed as a
   compositional building block in the realization of other operations
-- **O** - ocap, meaning the operation is made available on the V->K and/or R->K
-  interfaces as a (potentially revocable) object capability that allows the
-  operation to be invoked by code running within a Vat or remote Cluster to
-  which the capability has been specfically granted
+- **O** - Ocap, meaning the operation is made available via the Syscall API as a
+  (potentially revocable) object capability that allows the operation to be
+  invoked by User Code running within a Vat to which the capability has been
+  specfically granted
 
 Inbound to the Kernel, messages are consumed eagerly (though subject to rate
 limiting to protect against attacks on availability) from the connection upon
@@ -720,32 +728,32 @@ User Code.
 
 Operation of a Vat involves three interfaces:
 
-- The Kernel to Supervisor interface **K->V**
-- The Supervisor to User Code interface **V->U**
-- The User Code to Supervisor interface **U->V**
+- Kernel to Supervisor: **VAT MANAGEMENT API**
+- Supervisor to User Code: **USER CODE INTERFACE**
+- User Code to Supervisor: **VAT SERVICES API**
 
-The K->V interface is how the outside world talks to a Vat.  The Supervisor
+The Vat Management API is how the outside world talks to a Vat.  The Supervisor
 handles all interactions with the Kernel on behalf of its Vat. It receives
-System Messages from the Kernel via the Vat's **K->V** interface, while it sends
-messages to the Kernel via the Kernel's **V->K** interface.
+System Messages from the Kernel via the Vat's **Vat Management API**, while it
+sends messages to the Kernel via the Kernel's **Syscall API** interface.
 
-The V->U and U->V interfaces are strictly internal to the Vat.
+The User Code Interface and Vat Services API are strictly internal to the Vat.
 
-Unlike almost all the other interfaces in this design, the V->U interface is an
-asynchronous function call interface rather than a serialized data stream. The
-Supervisor dequeues an event from its run queue (put there by System Messages
-received over the K->V interface) and dispatches it to the User Code, which then
-processes it to completion and returns to the Supervisor.
+Unlike almost all the other interfaces in this design, the User Code Interface
+is an asynchronous function call interface rather than a serialized data
+stream. The Supervisor dequeues an event from its run queue (put there by System
+Messages received via the Vat Management API) and dispatches it to the User
+Code, which then processes it to completion and returns to the Supervisor.
 
-The U->V interface is a synchronous function call interface that the Supervisor
-provides to the User Code as part of the Vat startup procedure.  It is how the
-Supervisor provides various services to the User Code, such as the ability
-to send Object Messages.
+The Vat Services API is a synchronous function call interface that the
+Supervisor provides to the User Code as part of the Vat startup procedure.  It
+is how the Supervisor provides various services to the User Code, such as the
+ability to send Object Messages.
 
 All Supervisor activity aside from I/O (i.e., reading System Messages from the
 Kernel to Vat connection and capturing them in the Vat's run queue) happens when
 the Supervisor has agency, either between invocations of the User Code or during
-execution of one of the service functions on the U->V interface.  At any given
+execution of one of the service functions in the Vat Services API.  At any given
 time either the Supervisor has agency or the User Code does, but never both.
 This is important because while Supervisor code is running it cannot be
 interfered with by concurrent execution User Code. More importantly, once the
@@ -757,7 +765,7 @@ Unlike the Kernel's interfaces, the sets of operations exposed on the three Vat
 interfaces are disjoint.  In other words, each interface presents a unique and
 distinct group of operations.
 
-#### Kernel to Supervisor Operations K->V
+#### Kernel to Supervisor Operations: Vat Management API
 
 - _LaunchVat*_ -- Start an instance of the Supervisor application, passing it:
     * a flag indicating whether it launching a new Vat instance or restarting an
@@ -768,7 +776,7 @@ distinct group of operations.
     * any additional configured initialization or update parameters for the Vat
       instance
 
-    \* Note: this operation is not actually exposed on the K->V interface
+    \* Note: this operation is not actually exposed by the Vat Management API
     proper, since it cannot be invoked by sending a message to the Vat: by
     definition, at the time the operation is initiated there is no Vat to send a
     message to.  Instead it is the operation implied by launching the Supervisor
@@ -784,7 +792,7 @@ distinct group of operations.
 - _DumpVatInfo_ -- Provide a bundle of info about this Vat, including its
   persistent state
 
-#### Supervisor to User Code Operations V->U
+#### Supervisor to User Code Operations: User Code Interface
 
 - _Init_ -- Initialize the User Code.  The actual intialization that will be
   done is specific to whatever the User Code is implementing; the interface
@@ -796,25 +804,27 @@ distinct group of operations.
 
 - _Invoke*_ -- Invoke a function or method inside the User Code.
 - _Settle*_ -- Resolve or reject a promise contained within the User Code's
-  state, possibly triggering execution of `then` closures registered on that promise
+  state, possibly triggering execution of `then` handlers registered on that
+  promise
 
     \* Note: the _Invoke_ and _Settle_ operations are not actually entry points
-    exposed on the V->U interface per se.  Instead, they represent the actual
-    direct invocation, resolution, or rejection operations on the relevant
-    targets.  This is possible because the Supervisor and the User Code execute
-    in the same address space.  Externally initiated invocations or settlements
-    are only possible for targets that have previously been exported by the User
-    Code by earlier outbound messages or promise settlements.
+    exposed on the User Code Interface per se.  Instead, they represent the
+    actual direct invocation, resolution, or rejection operations on the
+    relevant targets.  This is possible because the Supervisor and the User Code
+    execute in the same address space.  Externally initiated invocations or
+    settlements are only possible for targets that have previously been exported
+    by the User Code by earlier outbound messages or promise settlements.
 
-#### User Code to Supervisor Operations (Syscalls) U->V
+#### User Code to Supervisor Operations: Vat Services API
 
 - _SendObjectMessage_ -- Send an Object Message to some target external to the Vat
 - _SettlePromise_ -- Notify the world outside the Vat of the settlement of some
   previously exported promise
 - _Exit_ -- Permanently shutdown this Vat
+- Persistent data store operations TBD
 
-    In all cases the actions initiated by User Code invocations of U->V
-    operations do not take place immediately.  Instead, they are accumulated
+    In all cases the actions initiated by User Code invocations of Vat Services
+    API operations do not take place immediately.  Instead, they are accumulated
     into the crank completion record for whatever crank the Vat is currently
     executing, and will be acted on collectively when the User Code finishes and
     surrenders agency to the Supervisor. At that time the actions will be
@@ -835,12 +845,12 @@ we expect there to be multiple flavors of Console UI for different kinds of
 users and for different purposes, so even in a mature system there's no
 definitive design to specify.
 
-The Console Deamon exists principally to mediate access to the Cluster in terms
-of Petnames rather than raw, low-level Object References.  It runs as an
-independent process so that the mapping table can be managed independent of the
-comings and goings of Console UI instances. (***OPEN DESIGN QUESTION**: Might
-the Console Deaemon be better conceptualized not as a background process but as
-a Kernel interface library (to be linked directly into individual Console UI
+The Console Deamon exists mainly to mediate access to the Cluster in terms of
+Petnames rather than raw, low-level Object References.  It runs as a separate
+process so that the mapping table can be managed independently from the comings
+and goings of Console UI instances. ***OPEN DESIGN QUESTION**: Might the
+Console Deaemon be better conceptualized not as a background process but as a
+Kernel interface library (to be linked directly into individual Console UI
 implementations) that accesses a shared Petname table database? This might
 simplify some things, though it would require adopting a database that supports
 concurrent access by multiple readers and writers.  I have an intuition that
@@ -848,31 +858,31 @@ this latter approach is a potential footgun, and in particular is risky from a
 security perspective, but I don't at this time feel like I have an articulable
 justification for that intuition.  However, for the time being I'm going to
 proceed with the daemon process approach until we have a chance to discuss the
-question more deeply.*)
+question more deeply.*
 
+The Console Daemon nominally presents two interfaces, but really only one:
 
-The Console Daemon presents two interfaces:
+- Console UI to Console Daemon **CONSOLE SERVICES INTERFACE**
+- Kernel to Console Daemon
 
-- Console UI to Console Daemon **X->C**
-- Kernel to Console Daemon **K->C**
+The Console Services Interface is essentially a tamed version of the Kernel
+Management API, exposing those Kernel operations that are suitable for direct
+manipulation by a user in form adapted to such use.
 
-The X->C interface is essentially a tamed version of the C->K interface,
-exposing those Kernel operations that are suitable for direct manipulation by a
-user in form adapted to such use.
+The Kernel to Console Daemon interface isn't really an interface in the sense of
+all the other interfaces we're defining here. There are no actual operations, as
+all information that flows from the Kernel to the Console does so in the context
+of responses to Kernel Management API operations rather than the Kernel
+initiating an operation itself -- in principle the Kernel should be able run on
+its own for extended periods of time without any Console attached, so it only
+speaks to the Console when the Console speaks to it.
 
-The K->C interface is how the Kernel talks to the Console.  It has no actual
-operations, as things that flow from the Kernel to the Console do so in the
-context of response to C->K operations rather than the Kernel initiating the
-operation itself -- in principle the Kernel should be able run on its own for
-extended periods of time without a Console attached, so it only speaks to the
-Console when spoken to.
-
-#### Console UI to Console Daemon Operations X->C
+#### Console UI to Console Daemon Operations: Console Services Interface
 
 Essentially all of the operations described above for the Kernel that are tagged
-with **C** are replicated on the X->C interface.  The key difference is that
-Object References (as found, for example, in message deliveries) are expressed
-in terms of Petnames.
+with **C** are replicated on the Console Services Interface.  The key difference
+is that Object References (as found, for example, in message deliveries) are
+expressed in terms of Petnames.
 
 Note that most of these Kernel operations are quite inappropriate for direct
 exposure to human users, but are instead made available so that the Console UI
@@ -888,9 +898,9 @@ them by accident when they don't know what they're doing, just as you wouldn't
 provide an ordinary user with a hex debugger that lets them poke directly into
 memory.
 
-The remaining operations that are unique to the X->C interface are concerned
-with managing the Console's Petname table, which maps between user-provided
-Petnames and Krefs.
+The remaining operations that are unique to the Console Services Interface are
+concerned with managing the Console's Petname table, which maps between
+user-provided Petnames and Krefs.
 
 - _NameObject_ -- Assign a Petname (and optionally description) to an Object.
   Note that a given Object can have more than one Petname.
@@ -912,3 +922,5 @@ object reference representation details
 Channel and inter-Cluster connection logic
 
 handling promises and eventual send
+
+persistent storage services for kernel and vat
