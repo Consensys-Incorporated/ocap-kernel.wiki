@@ -604,7 +604,7 @@ functional groups.  This grouping does not imply any deeper semantics.
 
 - _StopCluster_ **[C]** -- Shutdown all of a Cluster's processes in way that can be
   restarted
-    1. For each extant Channel, stop the Channel
+    1. For each extant Channel, invoke _StopChannel_ for that Channel
     2. For each extant Vat:
         1. Invoke _StopVat_ for that Vat
         2. Await _ReceiveCrankCompletion_ for _StopVat_ for that Vat
@@ -644,9 +644,6 @@ functional groups.  This grouping does not imply any deeper semantics.
     1. Start an instance of the Supervisor application, passing it:
         * a flag indicating that it should restart an existing Vat instance
     2. Update the Vat's run state in the extant Vats table to note that it is running
-- _Pause Vat*_ **[C, I]** -- Shutdown a Vat process in a way that retains its in-memory state
-
-- _Resume Vat*_ **[C, I]** -- Restart a previously shutdown Vat, reloading its in-memory state
 
 - _Terminate Vat_ **[C, I, O]** -- Shutdown a Vat process and discard its persistent state
     1. Invoke _StopVat_ on the Vat
@@ -658,7 +655,7 @@ functional groups.  This grouping does not imply any deeper semantics.
 
 ##### Channel Management
 
-- _StartChannel_ **[C, I, O]** -- Create a Channel to some remote Cluster
+- _StartChannel_ **[I]** -- Create a Channel to some remote Cluster
     1. If there is already a Channel to the Cluster, fail
     2. Open a connection to the Cluster
     3. If this succeeds:
@@ -666,19 +663,19 @@ functional groups.  This grouping does not imply any deeper semantics.
         2. Add the new Channel to the Kernel's extant Channels table
     * If this fails, fail
 
-- _StopChannel_ **[C, I]** -- Disconnect a Channel, retaining the option to reconnect it
+- _StopChannel_ **[I]** -- Disconnect a Channel, retaining the option to reconnect it
     1. Drop the Channel's connection
     2. Update the Channel's state in the extant Channels table to note that it
        is closed
 
-- _RestartChannel_ **[C, I]** -- Reconnect a stopped Channel
+- _RestartChannel_ **[I]** -- Reconnect a stopped Channel
     1. Open a connection to the Cluster
     2. If this succeeds: update the Channel's state in the extant Channels table
        to note that it is open
     * If this fails, fail
 
-- _TerminateChannel_ **[C, I, O]** -- Permanently disconnect a Channel with no option to
-  reconnect it
+- _TerminateChannel_ **[I]** -- Permanently disconnect a Channel with no option
+  to reconnect it
     1. Send a _TerminateChannel_ message over the Channel to the remote Cluster
     2. Drop the Channel's connection
     3. For each Vat exporting References to the remote Cluster: invoke
@@ -693,16 +690,29 @@ functional groups.  This grouping does not imply any deeper semantics.
   Ocap URL
 - _ObjectReferenceToOcapURL_ **[C, O]** -- Given an Ocap URL, provide the corresponding
   Object Reference
-- _DeliverObjectMessage_ **[C, V, R]** -- Deliver an Object Message to the appropriate Vat
-- _NotifyPromiseSettlement_ **[C, V, R]** -- Deliver a promise resolution/rejection to the
+- _DeliverObjectMessage_ **[C, V, R]** -- Deliver an Object Message to the
   appropriate Vat
+- _NotifyPromiseSettlement_ **[C, V, R]** -- Deliver a promise resolution or
+  rejection to the appropriate Vat
 - _ReceiveCrankCompletion_ **[V]** -- Accept the results from a Vat of processing an
   Object Message or promise settlement, consisting of: result status, Object
   Message sends, and promise settlements
-- _DropImports_ **[V, R, I]** -- Note that a Vat will no longer Reference some Object
-- _RetireImports_ **[V, R, I]** -- Note that a Vat will no longer recognize some Object
+- _DropImports_ **[V, R, I]** -- Note that a Vat will no longer Reference some
+  Object
+- _RetireImports_ **[V, R, I]** -- Note that a Vat will no longer recognize
+  some Object
 - _DropExports_ **[V, R, I]** -- Note that a Vat no longer contains some Object
-- _RetireExports_ **[V, R, I]** -- Note that a Vat may no longer Reference some Object
+- _RetireExports_ **[V, R, I]** -- Note that a Vat may no longer Reference some
+  Object
+
+    Note: While the signature of each of these operations is the same regardless
+    of which interface it appears on, Object References (which are simply
+    strings) contained within arguments are interpreted in the context of that
+    interface:
+        - **C** (Kernel Management API): Krefs
+        - **V, O** (Syscall API): Vrefs
+        - **R** (Remote API): Rrefs
+        - **I** (Internal): inherited from the interface of the calling operation
 
 ##### Debugging and Development
 
