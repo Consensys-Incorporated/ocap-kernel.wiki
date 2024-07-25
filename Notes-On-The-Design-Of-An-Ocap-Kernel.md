@@ -684,6 +684,13 @@ functional groups.  This grouping does not imply any deeper semantics.
        _RetireImports_ on all such imports from the Vat
     5. Remove the Channel from the extant Channels Table
 
+    ***OPEN DESIGN QUESTION**: Should these operations also be exposed on the
+    Console interface (which in an earlier draft they were)?  AGAINST: the
+    management of Channels should be automatic and the Channels themselves
+    should be transparent, so enabling them to be fiddled with externally seems
+    questionable.  FOR: these operations could be helpful in the context of
+    development and debugging.*
+
 ##### Code Execution
 
 - _OcapURLToObjectReference_ **[C, O]** -- Given an Object Reference, provide an equivalent
