@@ -570,7 +570,7 @@ functional groups.  This grouping does not imply any deeper semantics.
 
 ##### Cluster Management
 
-- _StartCluster*_ **[C]** -- Launch a new Kernel process for a Cluster
+- `StartCluster`* **[C]** -- Launch a new Kernel process for a Cluster
     1. Establish a connection to Kernel's Console Daemon.
     2. Interrogate Kernel's persistent storage to determine the state of its
      Cluster.  If the Kernel is being launched as a part of the launch of a new
@@ -583,15 +583,15 @@ functional groups.  This grouping does not imply any deeper semantics.
      ID:
         1. Send error feedback to the Console
         2. Exit
-    4. For each extant Vat:
+    4. For each extant Vat _vatID_:
         1. If the corresponding Vat process is already running: connect to the running Vat process
-        * If not: invoke _RestartVat_ for that Vat
-    5. For each extant Channel:
-        1. Invoke _RestartChannel_ for that Channel
+        * If not: invoke `RestartVat(`_vatID_`)`
+    5. For each extant Channel _channelID_:
+        1. Invoke `RestartChannel(`_channelID_`)`
         2. If this succeeds: resynchronize the message streams to and from each
          of the corresponding remote Clusters according to the Ken protocol.
         * If this fails:
-            1. Invoke _TerminateChannel_ for that Channel
+            1. Invoke `TerminateChannel(`_channelID_`)`
             2. Send appropriate error feedback to the Console
 
     \* Note: this operation is not exposed on any Kernel interface, since it
@@ -602,25 +602,26 @@ functional groups.  This grouping does not imply any deeper semantics.
     operation are passed as command line arguments rather than as message
     arguments.
 
-- _StopCluster_ **[C]** -- Shutdown all of a Cluster's processes in way that can be
+- `StopCluster()` **[C]** -- Shutdown all of a Cluster's processes in way that can be
   restarted
-    1. For each extant Channel, invoke _StopChannel_ for that Channel
+    1. For each extant Channel, stop that Channel
     2. For each extant Vat:
-        1. Invoke _StopVat_ for that Vat
-        2. Await _ReceiveCrankCompletion_ for _StopVat_ for that Vat
+        1. Invoke `StopVat()` on that Vat
+        2. Await `ReceiveCrankCompletion` for the `StopVat` operation
     3. Checkpoint Kernel state
     4. Exit
 
-- _TerminateCluster_ **[C]** -- Permanently shutdown all of a Clusters's processes and
+- `TerminateCluster()` **[C]** -- Permanently shutdown all of a Clusters's processes and
   reclaim its resources
-   1. For each extant Channel, invoke _TerminateChannel_ for that Channel
-   2. For each extant Vat, invoke _TerminateVat_ for that Vat
+   1. For each extant Channel _channelID_, invoke `TerminateChannel(`_channelID_`)`
+   2. For each extant Vat, invoke `TerminateVat()` for that Vat
    3. Delete Kernel's persistant state
    4. Exit
 
 ##### Vat Management
 
-- _LaunchVat_ **[C, O]** -- Create a new Vat and start it running in a process
+- `LaunchVat(`_bundleSpec_`, `_config_`, `_endowments_`)` **[C, O]** -- Create a
+  new Vat and start it running in a process
     1. Start an instance of the Supervisor application, passing it:
         * a flag indicating that it should start a new Vat instance
         * a pathname or bundle that the Vat is to execute as its User Code
@@ -628,34 +629,41 @@ functional groups.  This grouping does not imply any deeper semantics.
           instance
     2. Add the newly launched Vat to the Kernel's extant Vats table
 
-- _StopVat_ **[C]** -- Shutdown a Vat process, retaining its persistent state
-    1. Invoke _StopVat_ on the Vat
-    2. Await _ReceiveCrankCompletion_ for _StopVat_ for the Vat
+- `StopVat(`_vatID_`)` **[C]** -- Shutdown a Vat process, retaining its
+  persistent state
+    1. Invoke `StopVat()` on the Vat
+    2. Await `ReceiveCrankCompletion` for the `StopVat` operation
     3. Update the Vat's run state in the extant Vats table to note that it is stopped
 
-- _UpdateVat_ **[C, O]** -- Replace a Vat's code without loss of persistent state
+- `UpdateVat(`_vatID_`, `_bundleSpec_`, `_updateConfig_`)` **[C, O]** -- Replace
+  a Vat's code without loss of persistent state
     1. Start an instance of the Supervisor application, passing it:
         * a flag indicating that it should restart an existing Vat instance
         * a pathname or bundle that the Vat is to execute as its User Code
         * any additional configured update parameters for the Vat instance
     2. Update the Vat's run state in the extant Vats table to note that it is running
 
-- _RestartVat_ **[C, I]** -- Restart a previously shutdown Vat from its persistent state
+- `RestartVat(`_vatID_`)` **[C, I]** -- Restart a previously shutdown Vat from
+  its persistent state
     1. Start an instance of the Supervisor application, passing it:
         * a flag indicating that it should restart an existing Vat instance
     2. Update the Vat's run state in the extant Vats table to note that it is running
 
-- _Terminate Vat_ **[C, I, O]** -- Shutdown a Vat process and discard its persistent state
-    1. Invoke _StopVat_ on the Vat
+- `TerminateVat(`_vatID_`)` **[C, I, O]** -- Shutdown a Vat process and discard
+  its persistent state
+    1. Invoke `StopVat()` on the Vat
     2. For each Cluster the the Vat has exported remote References to: invoke
-       _DropExports_ on all such References, via the corresponding Channel
+       `DropExports([`_refs_`])` on all such References, via the corresponding
+       Channel
     3. For each Cluster the the Vat has imported remote References to: invoke
-       _DropImports_ on all such References, via the corresponding Channel
+       `DropImports([`_refs_`])` on all such References, via the corresponding
+       Channel
     4. Remove the Vat from the extant Vats table
 
 ##### Channel Management
 
-- _StartChannel_ **[I]** -- Create a Channel to some remote Cluster
+- `StartChannel(`_clusterSpec_`)` **[I]** -- Create a Channel to some remote
+  Cluster
     1. If there is already a Channel to the Cluster, fail
     2. Open a connection to the Cluster
     3. If this succeeds:
@@ -663,54 +671,56 @@ functional groups.  This grouping does not imply any deeper semantics.
         2. Add the new Channel to the Kernel's extant Channels table
     * If this fails, fail
 
-- _StopChannel_ **[I]** -- Disconnect a Channel, retaining the option to reconnect it
+- `StopChannel(`_channelID_`)` **[I]** -- Disconnect a Channel, retaining the
+  option to reconnect it
     1. Drop the Channel's connection
     2. Update the Channel's state in the extant Channels table to note that it
        is closed
 
-- _RestartChannel_ **[I]** -- Reconnect a stopped Channel
+- `RestartChannel(`_channelID_`)` **[I]** -- Reconnect a stopped Channel
     1. Open a connection to the Cluster
     2. If this succeeds: update the Channel's state in the extant Channels table
        to note that it is open
     * If this fails, fail
 
-- _TerminateChannel_ **[I]** -- Permanently disconnect a Channel with no option
-  to reconnect it
-    1. Send a _TerminateChannel_ message over the Channel to the remote Cluster
+- `TerminateChannel(`_channelID_`)` **[I]** -- Permanently disconnect a Channel
+  with no option to reconnect it
+    1. Send a `TerminateChannel` message over the Channel to the remote Cluster
     2. Drop the Channel's connection
     3. For each Vat exporting References to the remote Cluster: invoke
-       _RetireExports_ on all such exports from that Vat
+       `RetireExports([`_refs_`])` on all such exports from that Vat
     4. For each Vat importing References from the remote Cluster: invoke
-       _RetireImports_ on all such imports from the Vat
+       `RetireImports([`_refs_`])` on all such imports from the Vat
     5. Remove the Channel from the extant Channels Table
 
     ***OPEN DESIGN QUESTION**: Should these operations also be exposed on the
     Console interface (which in an earlier draft they were)?  AGAINST: the
     management of Channels should be automatic and the Channels themselves
     should be transparent, so enabling them to be fiddled with externally seems
-    questionable.  FOR: these operations could be helpful in the context of
-    development and debugging.*
+    questionable.  FOR: being able to fiddle with them could be helpful in the
+    context of development and debugging.*
 
 ##### Code Execution
 
-- _OcapURLToObjectReference_ **[C, O]** -- Given an Object Reference, provide an equivalent
-  Ocap URL
-- _ObjectReferenceToOcapURL_ **[C, O]** -- Given an Ocap URL, provide the corresponding
-  Object Reference
-- _DeliverObjectMessage_ **[C, V, R]** -- Deliver an Object Message to the
-  appropriate Vat
-- _NotifyPromiseSettlement_ **[C, V, R]** -- Deliver a promise resolution or
-  rejection to the appropriate Vat
-- _ReceiveCrankCompletion_ **[V]** -- Accept the results from a Vat of processing an
-  Object Message or promise settlement, consisting of: result status, Object
-  Message sends, and promise settlements
-- _DropImports_ **[V, R, I]** -- Note that a Vat will no longer Reference some
-  Object
-- _RetireImports_ **[V, R, I]** -- Note that a Vat will no longer recognize
+- `OcapURLToObjectReference(`_ref_`)` **[C, O]** -- Given an Object Reference,
+  provide an equivalent Ocap URL
+- `ObjectReferenceToOcapURL(`_url_`)` **[C, O]** -- Given an Ocap URL, provide
+  the corresponding Object Reference
+- `DeliverObjectMessage(`_targetRef_`, `_message_`)` **[C, V, R]** -- Deliver an
+  Object Message to the appropriate Vat
+- `NotifyPromiseSettlements([[`_promiseRef_`, `_value_`], ...])` **[C, V, R]**
+  -- Deliver a batch of promise resolutions/rejections to the appropriate Vat
+- `ReceiveCrankCompletion(`_status_`, `_completionRecord_`)` **[V]** -- Accept
+  the results from a Vat of processing an Object Message or promise settlement,
+  consisting of: result status, Object Message sends, and promise settlements
+- `DropImports([`_refs_`])` **[V, R, I]** -- Note that a Vat will no longer
+  Reference some Object
+- `RetireImports([`_refs_`])` **[V, R, I]** -- Note that a Vat will no longer
+  recognize some Object
+- `DropExports([`_refs_`])` **[V, R, I]** -- Note that a Vat no longer contains
   some Object
-- _DropExports_ **[V, R, I]** -- Note that a Vat no longer contains some Object
-- _RetireExports_ **[V, R, I]** -- Note that a Vat may no longer Reference some
-  Object
+- `RetireExports([`_refs_`])` **[V, R, I]** -- Note that a Vat may no longer
+  Reference some Object
 
     Note: While the signature of each of these operations is the same regardless
     of which interface it appears on, Object References (which are simply
@@ -723,15 +733,18 @@ functional groups.  This grouping does not imply any deeper semantics.
 
 ##### Debugging and Development
 
-- _ListVats_ **[C]** -- Provide a list of all extant Vats, with accompanying descriptive metadata
-- _ListChannels_ **[C]** -- Provide a list of all extant Channels, with accompanying
+- `ListVats()` **[C]** -- Provide a list of all extant Vats, with accompanying
   descriptive metadata
-- _DebugVat_ **[C]** -- Command a Vat to make itself available to the/a JavaScript debugger
-- _DumpVatInfo_ **[C]** -- Provide a bundle of info about a Vat, including its c-lists
-  and persistent state
-- _DumpKernelInfo_ **[C]** -- Provide a bundle of info about the Kernel, including its
-  persistent state
-- _DumpChannelInfo_ **[C]** -- Provide a bundle of info about a Channel, including its c-lists
+- `ListChannels()` **[C]** -- Provide a list of all extant Channels, with
+  accompanying descriptive metadata
+- `DebugVat(`_vatID_`)` **[C]** -- Command a Vat to make itself available to
+  the/a JavaScript debugger
+- `DumpVatInfo(`_vatID_`)` **[C]** -- Provide a bundle of info about a Vat,
+  including its c-lists and persistent state
+- `DumpKernelInfo()` **[C]** -- Provide a bundle of info about the Kernel,
+  including its persistent state
+- `DumpChannelInfo(`_channelID_`)` **[C]** -- Provide a bundle of info about a
+  Channel, including its c-lists
 
 ### Vats
 
@@ -784,7 +797,7 @@ distinct group of operations.
 
 #### Kernel to Supervisor Operations: Vat Management API
 
-- _LaunchVat*_ -- Start an instance of the Supervisor application, passing it:
+- `LaunchVat`* -- Start an instance of the Supervisor application, passing it:
     * a flag indicating whether it launching a new Vat instance or restarting an
       existing Vat instance
     * a pathname or bundle that the Vat is to execute as its User Code, or a
@@ -801,30 +814,33 @@ distinct group of operations.
     operation are pass as command line arguments rather than as message
     arguments.
 
-- _DeliverObjectMessage_ -- Deliver an Object Message to this Vat
-- _NotifyPromiseSettlement_ -- Deliver a promise resolution/rejection to this
-  Vat
-- _StopVat_ -- Shutdown this Vat's process, retaining its persistent state
-- _TerminateVat_ -- Shutdown this Vat's process and discard its persistent state
-- _DumpVatInfo_ -- Provide a bundle of info about this Vat, including its
+- `DeliverObjectMessage(`_targetRef_`, `_message_`)` -- Deliver an Object
+  Message to this Vat
+- `NotifyPromiseSettlements([[`_promiseRef_`, `_value_`], ...])` -- Deliver a
+  batch of promise resolutions/rejections to this Vat
+- `StopVat()` -- Shutdown this Vat's process, retaining its persistent state
+- `TerminateVat()` -- Shutdown this Vat's process and discard its persistent state
+- `DumpVatInfo()` -- Provide a bundle of info about this Vat, including its
   persistent state
 
 #### Supervisor to User Code Operations: User Code Interface
 
-- _Init_ -- Initialize the User Code.  The actual intialization that will be
-  done is specific to whatever the User Code is implementing; the interface
-  merely specifies a standard set of parameters including:
-    * a reference to the Supervisor services (syscall) object
+- `Init(`_startMode_`, `_syscall_`, `_configParameters_`)` -- Initialize the
+  User Code.  The actual intialization that will be done is specific to whatever
+  the User Code is implementing; the interface merely specifies a standard set
+  of parameters including:
     * a flag indicating whether this is the intial launch, an ordinary restart,
       or a restart after upgrade
-    * configured initialization/upgrade parameters
+    * a reference to the Supervisor services (syscall) object
+    * configured initialization/upgrade parameters (including endowments)
 
-- _Invoke*_ -- Invoke a function or method inside the User Code.
-- _Settle*_ -- Resolve or reject a promise contained within the User Code's
-  state, possibly triggering execution of `then` handlers registered on that
-  promise
+- `Invoke(`_target_`, `_args_`)`* -- Invoke a function or method inside the User
+  Code.
+- `Settle(`_promise_`, `_successFlag_`, `_value_`)`* -- Resolve or reject a
+  promise contained within the User Code's state, possibly triggering execution
+  of `then` handlers registered on that promise
 
-    \* Note: the _Invoke_ and _Settle_ operations are not actually entry points
+    \* Note: the `Invoke` and `Settle` operations are not actually entry points
     exposed on the User Code Interface per se.  Instead, they represent the
     actual direct invocation, resolution, or rejection operations on the
     relevant targets.  This is possible because the Supervisor and the User Code
@@ -834,10 +850,11 @@ distinct group of operations.
 
 #### User Code to Supervisor Operations: Vat Services API
 
-- _SendObjectMessage_ -- Send an Object Message to some target external to the Vat
-- _SettlePromise_ -- Notify the world outside the Vat of the settlement of some
-  previously exported promise
-- _Exit_ -- Permanently shutdown this Vat
+- `SendObjectMessage(`_target_`, `_args_`)` -- Send an Object Message to some target
+  external to the Vat
+- `SettlePromise(`_promise_`, `_successFlag_`, `_value_`)` -- Notify the world
+  outside the Vat of the settlement of some previously exported promise
+- `Exit(`_status_`)` -- Permanently shutdown this Vat
 - Persistent data store operations TBD
 
     In all cases the actions initiated by User Code invocations of Vat Services
@@ -846,7 +863,7 @@ distinct group of operations.
     executing, and will be acted on collectively when the User Code finishes and
     surrenders agency to the Supervisor. At that time the actions will be
     executed by the Supervisor or relayed in a bundle to the Kernel via the
-    Kernel's _ReceiveCrankCompletion_ operation as part of executing the ken
+    Kernel's `ReceiveCrankCompletion` operation as part of executing the ken
     protocol on the Vat's behalf.
 
 
@@ -919,13 +936,13 @@ The remaining operations that are unique to the Console Services Interface are
 concerned with managing the Console's Petname table, which maps between
 user-provided Petnames and Krefs.
 
-- _NameObject_ -- Assign a Petname (and optionally description) to an Object.
+- `NameObject` -- Assign a Petname (and optionally description) to an Object.
   Note that a given Object can have more than one Petname.
-- _RenameObject_ -- Change the Petname of an Object to a different string
-- _RemovePetname_ -- Remove an entry from the Petname table.  Note that this does
+- `RenameObject` -- Change the Petname of an Object to a different string
+- `RemovePetname` -- Remove an entry from the Petname table.  Note that this does
   not remove the Object itself, simply makes it inaccessible to direct
   manipulation via the name being dropped.
-- _ListPetnames_ -- Return a list of the currently extant Petnames (and
+- `ListPetnames` -- Return a list of the currently extant Petnames (and
   optionally the descriptions that go with them)
 
 ## [WIP todo notes]
@@ -941,3 +958,5 @@ Channel and inter-Cluster connection logic
 handling promises and eventual send
 
 persistent storage services for kernel and vat
+
+three party handoff - priority? neccessary? threat or menace?
