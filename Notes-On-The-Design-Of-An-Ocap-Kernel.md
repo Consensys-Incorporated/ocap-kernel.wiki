@@ -570,7 +570,8 @@ functional groups.  This grouping does not imply any deeper semantics.
 
 ##### Cluster Management
 
-- `StartCluster`* **[C]** -- Launch a new Kernel process for a Cluster
+- `StartCluster(`_`storage`_`)`* **[C]** -- Launch a new Kernel process for a
+  Cluster
     1. Establish a connection to Kernel's Console Daemon.
     2. Interrogate Kernel's persistent storage to determine the state of its
      Cluster.  If the Kernel is being launched as a part of the launch of a new
@@ -598,7 +599,7 @@ functional groups.  This grouping does not imply any deeper semantics.
     cannot be invoked by sending a message to the Kernel: by definition, at the
     time the operation is initiated there is no Kernel to send a message to.
     Instead, it is the operation implied by launching the Kernel application at
-    the operating system level in the first place.    Parameters governing the
+    the operating system level in the first place.  Parameters governing the
     operation are passed as command line arguments rather than as message
     arguments.
 
@@ -621,13 +622,15 @@ functional groups.  This grouping does not imply any deeper semantics.
 
 ##### Vat Management
 
-- `LaunchVat(`_`bundleSpec`_`, `_`config`_`, `_`endowments`_`)` **[C, O]** --
-  Create a new Vat and start it running in a process
+- `LaunchVat(`_`isFirstTime`_`, `_`bundleSpec`_`, `_`config`_`,
+  `_`endowments`_`)` **[C, O]** -- Create a new Vat and start it running in a
+  process
     1. Start an instance of the Supervisor application, passing it:
         * a flag indicating that it should start a new Vat instance
         * a pathname or bundle that the Vat is to execute as its User Code
         * any additional configured initialization parameters for the Vat
           instance
+        * any special ocaps that the party launching the Vat wishes it to have
     2. Add the newly launched Vat to the Kernel's extant Vats table
 
 - `StopVat(`_`vatID`_`)` **[C]** -- Shutdown a Vat process, retaining its
@@ -742,11 +745,11 @@ functional groups.  This grouping does not imply any deeper semantics.
   accompanying descriptive metadata
 - `DebugVat(`_`vatID`_`)` **[C]** -- Command a Vat to make itself available to
   the/a JavaScript debugger
-- `DumpVatInfo(`_`vatID`_`)` **[C]** -- Provide a bundle of info about a Vat,
+- `DumpVatInfo(`_`vatID`_`)` **[C]** -- Provide an info record about a Vat,
   including its c-lists and persistent state
-- `DumpKernelInfo()` **[C]** -- Provide a bundle of info about the Kernel,
+- `DumpKernelInfo()` **[C]** -- Provide an info record about the Kernel,
   including its persistent state
-- `DumpChannelInfo(`_`channelID`_`)` **[C]** -- Provide a bundle of info about a
+- `DumpChannelInfo(`_`channelID`_`)` **[C]** -- Provide an info record about a
   Channel, including its c-lists
 
 ### Vats
@@ -800,21 +803,25 @@ distinct group of operations.
 
 #### Kernel to Supervisor Operations: Vat Management API
 
-- `LaunchVat`* -- Start an instance of the Supervisor application, passing it:
-    * a flag indicating whether it launching a new Vat instance or restarting an
+- `LaunchVat(`_`isFirstTime`_`, `_`storage`_`, `_`bundleSpec`_`, `_`config`_`,
+  `_`endowments`_`)`* -- Start an instance of the Supervisor application,
+  passing it:
+    * a flag indicating whether it is launching a new Vat instance or restarting an
       existing Vat instance
+    * access to the persistent storage that the running Vat will use
     * a pathname or bundle that the Vat is to execute as its User Code, or a
       `null` indicating that an existing Vat instance should deploy the User
       Code it already has.
     * any additional configured initialization or update parameters for the Vat
       instance
+    * any special ocaps that the party launching the Vat wishes it to have
 
     \* Note: this operation is not actually exposed by the Vat Management API
     proper, since it cannot be invoked by sending a message to the Vat: by
     definition, at the time the operation is initiated there is no Vat to send a
     message to.  Instead it is the operation implied by launching the Supervisor
     application at the operating system level.  Parameters governing the
-    operation are pass as command line arguments rather than as message
+    operation are passed as command line arguments rather than as message
     arguments.
 
 - `DeliverObjectMessage(`_`targetRef`_`, `_`message`_`)` -- Deliver an Object
@@ -823,7 +830,7 @@ distinct group of operations.
   a batch of promise resolutions/rejections to this Vat
 - `StopVat()` -- Shutdown this Vat's process, retaining its persistent state
 - `TerminateVat()` -- Shutdown this Vat's process and discard its persistent state
-- `DumpVatInfo()` -- Provide a bundle of info about this Vat, including its
+- `DumpVatInfo()` -- Provide an info record about this Vat, including its
   persistent state
 
 #### Supervisor to User Code Operations: User Code Interface
@@ -865,9 +872,9 @@ distinct group of operations.
     into the crank completion record for whatever crank the Vat is currently
     executing, and will be acted on collectively when the User Code finishes and
     surrenders agency to the Supervisor. At that time the actions will be
-    executed by the Supervisor or relayed in a bundle to the Kernel via the
-    Kernel's `ReceiveCrankCompletion` operation as part of executing the ken
-    protocol on the Vat's behalf.
+    executed by the Supervisor or added to the completion record that will be
+    relayed to the Kernel via the Kernel's `ReceiveCrankCompletion` operation as
+    part of executing the ken protocol on the Vat's behalf.
 
 
 ### Console
