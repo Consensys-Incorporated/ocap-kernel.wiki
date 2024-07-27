@@ -354,7 +354,7 @@ possible forms an Object Reference may take depending on context:
   in a form suitable for transmission out of band.  It incorporates addressing
   information that allows Kernel identify the Cluster containing the Object it
   refers to and create a Channel to it if one does not already exist or to
-  obtain the existing Channel if one does.  It designates an Object in a wayt
+  obtain the existing Channel if one does.  It designates an Object in a way
   that is independent of whether the Cluster containing the Object is currently
   available or not and independent of the Channel used to establish
   connectivity. It cannot be used to address messages directly, but can be used
@@ -514,12 +514,70 @@ shielded from having to know the particulars of how they talk to each other.
 
 Between any two kinds of components we define an interface that specifies what
 the allowed messages in each direction are and what operations they invoke.
-Every component implements some set of operations, some of which may be made
-available on more than one of its interfaces.  In this sense, operations and
-interfaces are slightly orthogonal, despite most operations being
+Every component implements some set of methods, some of which may be made
+available on more than one of its interfaces.  In this sense, methods and
+interfaces are slightly orthogonal, despite most methods being
 interface-specific.  Consequently, we will describe the some of the components
-below in terms of the operations they provide and then separately indicate which
-interfaces those operations are exposed on.
+below in terms of the methods they provide (and the operations they realize) and
+then separately indicate which interfaces those methods are exposed on.
+
+### Message Translation
+
+One operation that is needed in various places is message translation, wherein a
+marshaled Object Message is converted from the form needed in one frame of
+reference to that needed in another.  For example, transferring a message from
+the Kernel to some Vat requires converting all the Krefs it contains to that
+Vat's corresponding Vrefs.  While this minimally includes simply mapping the
+various Object Reference strings through a table, importing an the Object into
+some context where it was previously unknown may also require generating a new
+Reference identifier for it in the receiving context.
+
+Although this design is not yet committing to a specific scheme for marshaling
+messages and related data values, any acceptable scheme will need to make it easy
+and efficient to find and translate Object References embedded in a message's
+encoded representation. Agoric's `capdata` and `smallcaps` schemes both satisfy
+this requirement, as does OCapN. For expository purposes I'll adopt the approach
+(and accompanying terminology) used by both of Agoric's schemes.  These schemes
+break the representation of a Data Object into two parts, labeled *`body`* and
+*`slots`*.
+
+- `slots` is an array of strings, each of which is one of the Object References
+  found in the Data Object being marshaled (nominally deduplicated, though this
+  is not strictly required).
+
+- `body` is an encoded representation of the structure and content of the Data
+  Object itself, in which each of the embedded Object References is encoded by
+  an index into the `slots` array.
+
+With this arrangement, Object Reference translation can be performed by simply
+mapping over the `slots` array without having to parse or otherwise examine the
+potentially much more complicated and idiosyncratic `body`.
+
+An Object Message is represented by a Data Object that contains all the message
+elements in a standardized form. For our purposes, a message consists of:
+
+- _method_ - a string labeling the method to be invoked on the message target
+- _arguments_ - an array of zero or more values that are the arguments to the
+  method call. These values can be primitive data values, Object References, or
+  more complex Data Objects that may have further Object References or Data
+  Objects embedded within them.
+- _result_ - a singular Object Reference indicating a promise that, when
+  settled, will constitute the result of the method invoked
+
+A minor complication to the translation story stems from the fact that the
+message target (i.e., the Object to which the message is being sent) is not
+considered to be one of these message elements.  It's not in the message per se,
+since a given message may pass through multiple handlers before reaching the
+Object that will ultimately act upon it directly.  In some cases, a message may
+need to be processed prior to the target being known.  In other cases, a given
+message may be reused, for example to send it to multiple recipients. The target
+is instead generally represented as a separate parameter when appropriate, such
+as when invoking a message send or message delivery operation.  However, at the
+point we translate a message we will generally also need to translate the target
+Reference.  Fortunately, this is not a significant problem, since the
+translation operation itself will be invoked from a context where the target
+Reference was a parameter, and therefor will be in hand at the point it requires
+translation.
 
 ### Kernel
 
@@ -530,19 +588,20 @@ different interfaces:
 - Vats (via a Vat's Supervisor) to Kernel: **SYSCALL API**
 - Remote Cluster (via a Channel) to Kernel: **REMOTE API**
 
-In the individual operation descriptions, each operation will be tagged with
-markers indicating which interface or interfaces expose it and how:
+In the individual method descriptions, each method will be tagged with markers
+indicating which interface or interfaces expose it and how:
 
 - **C** - Console: the Kernel Management API
 - **V** - Vat: the Syscall API
 - **R** - Remote: the Remote API
 - **I** - internal, meaning that in addition to its appearance in one or more of
-  the regular Kernel interfaces, the operation is also employed as a
-  compositional building block in the realization of other operations
-- **O** - Ocap, meaning the operation is made available via the Syscall API as a
-  (potentially revocable) object capability that allows the operation to be
-  invoked by User Code running within a Vat to which the capability has been
-  specfically granted
+  the regular Kernel interfaces, the method is also employed as a compositional
+  building block in the realization of other methods
+- **O** - Ocap, meaning the method may be made available to selected Vats as an
+  endowment (i.e., provided to the Vat's User Code at the time the Vat is
+  launched), in the form of a (potentially revocable) object capability that
+  allows the method to be invoked from within the Vat to which the capability
+  has been specifically granted
 
 Inbound to the Kernel, messages are consumed eagerly (though subject to rate
 limiting to protect against attacks on availability) from the connection upon
@@ -563,10 +622,10 @@ actually blocking further processing on the sending end of an interface, but
 that seems like an advanced consideration that should not hold up engineering
 progress right now.
 
-#### Kernel Operations
+#### Kernel Methods
 
-For expository purposes, the various Kernel operations are presented in
-functional groups.  This grouping does not imply any deeper semantics.
+For expository purposes, the various Kernel methods are presented in functional
+groups.  This grouping does not imply any deeper semantics.
 
 ##### Cluster Management
 
@@ -595,20 +654,20 @@ functional groups.  This grouping does not imply any deeper semantics.
             1. Invoke `TerminateChannel(`_`channelID`_`)`
             2. Send appropriate error feedback to the Console
 
-    \* Note: this operation is not exposed on any Kernel interface, since it
-    cannot be invoked by sending a message to the Kernel: by definition, at the
-    time the operation is initiated there is no Kernel to send a message to.
-    Instead, it is the operation implied by launching the Kernel application at
-    the operating system level in the first place.  Parameters governing the
-    operation are passed as command line arguments rather than as message
-    arguments.
+    \* Note: this not actually a method, and it is not exposed on any Kernel
+    interface, since it cannot be invoked by sending a message to the Kernel: by
+    definition, at the time it is initiated there is no Kernel to send a message
+    to.  Instead, it is the operation implied by launching the Kernel
+    application at the operating system level in the first place.  Parameters
+    governing its operation are passed as command line arguments rather than as
+    message arguments.
 
 - `StopCluster()` **[C]** -- Shutdown all of a Cluster's processes in way that can be
   restarted
     1. For each extant Channel, stop that Channel
     2. For each extant Vat:
         1. Invoke `StopVat()` on that Vat
-        2. Await `ReceiveCrankCompletion` for the `StopVat` operation
+        2. Await `ReceiveCrankCompletion` resulting from the `StopVat` method
     3. Checkpoint Kernel state
     4. Exit
 
@@ -617,7 +676,7 @@ functional groups.  This grouping does not imply any deeper semantics.
    1. For each extant Channel _channelID_, invoke
       `TerminateChannel(`_`channelID`_`)`
    2. For each extant Vat, invoke `TerminateVat()` for that Vat
-   3. Delete Kernel's persistant state
+   3. Delete Kernel's persistent state
    4. Exit
 
 ##### Vat Management
@@ -636,7 +695,7 @@ functional groups.  This grouping does not imply any deeper semantics.
 - `StopVat(`_`vatID`_`)` **[C]** -- Shutdown a Vat process, retaining its
   persistent state
     1. Invoke `StopVat()` on the Vat
-    2. Await `ReceiveCrankCompletion` for the `StopVat` operation
+    2. Await `ReceiveCrankCompletion` resulting from the `StopVat` method
     3. Update the Vat's run state in the extant Vats table to note that it is stopped
 
 - `UpdateVat(`_`vatID`_`, `_`bundleSpec`_`, `_`updateConfig`_`)` **[C, O]** --
@@ -697,7 +756,7 @@ functional groups.  This grouping does not imply any deeper semantics.
        `RetireImports([`_`refs`_`])` on all such imports from the Vat
     5. Remove the Channel from the extant Channels Table
 
-    ***OPEN DESIGN QUESTION**: Should these operations also be exposed on the
+    ***OPEN DESIGN QUESTION**: Should these methods also be exposed on the
     Console interface (which in an earlier draft they were)?  AGAINST: the
     management of Channels should be automatic and the Channels themselves
     should be transparent, so enabling them to be fiddled with externally seems
@@ -728,14 +787,13 @@ functional groups.  This grouping does not imply any deeper semantics.
 - `RetireExports([`_`refs`_`])` **[V, R, I]** -- Note that a Vat may no longer
   Reference some Object
 
-    Note: While the signature of each of these operations is the same regardless
-    of which interface it appears on, Object References (which are simply
-    strings) contained within arguments are interpreted in the context of that
-    interface:
+    Note: While the signature of each of these methods is the same regardless of
+    which interface it appears on, Object References (which are simply strings)
+    contained within arguments are interpreted in the context of that interface:
         - **C** (Kernel Management API): Krefs
         - **V, O** (Syscall API): Vrefs
         - **R** (Remote API): Rrefs
-        - **I** (Internal): inherited from the interface of the calling operation
+        - **I** (Internal): inherited from whoever called it
 
 ##### Debugging and Development
 
@@ -797,11 +855,11 @@ User Code has completed processing an event the Supervisor can be assured that
 no additional User Code will run until such a time as the Supervisor chooses to
 allow it.
 
-Unlike the Kernel's interfaces, the sets of operations exposed on the three Vat
+Unlike the Kernel's interfaces, the sets of methods exposed on the three Vat
 interfaces are disjoint.  In other words, each interface presents a unique and
-distinct group of operations.
+distinct group of methods.
 
-#### Kernel to Supervisor Operations: Vat Management API
+#### Kernel to Supervisor Methods: Vat Management API
 
 - `LaunchVat(`_`isFirstTime`_`, `_`storage`_`, `_`bundleSpec`_`, `_`config`_`,
   `_`endowments`_`)`* -- Start an instance of the Supervisor application,
@@ -816,13 +874,12 @@ distinct group of operations.
       instance
     * any special ocaps that the party launching the Vat wishes it to have
 
-    \* Note: this operation is not actually exposed by the Vat Management API
-    proper, since it cannot be invoked by sending a message to the Vat: by
-    definition, at the time the operation is initiated there is no Vat to send a
-    message to.  Instead it is the operation implied by launching the Supervisor
-    application at the operating system level.  Parameters governing the
-    operation are passed as command line arguments rather than as message
-    arguments.
+    \* Note: this is not actually a method, since it cannot be invoked by
+    sending a message to the Vat: by definition, at the time it is initiated
+    there is no Vat to send a message to.  Instead it is the operation implied
+    by launching the Supervisor application at the operating system level.
+    Parameters governing its operation are passed as command line arguments
+    rather than as message arguments.
 
 - `DeliverObjectMessage(`_`targetRef`_`, `_`message`_`)` -- Deliver an Object
   Message to this Vat
@@ -833,13 +890,13 @@ distinct group of operations.
 - `DumpVatInfo()` -- Provide an info record about this Vat, including its
   persistent state
 
-#### Supervisor to User Code Operations: User Code Interface
+#### Supervisor to User Code Methods: User Code Interface
 
 - `Init(`_`startMode`_`, `_`syscall`_`, `_`configParameters`_`)` -- Initialize
-  the User Code.  The actual intialization that will be done is specific to
+  the User Code.  The actual initialization that will be done is specific to
   whatever the User Code is implementing; the interface merely specifies a
   standard set of parameters including:
-    * a flag indicating whether this is the intial launch, an ordinary restart,
+    * a flag indicating whether this is the initial launch, an ordinary restart,
       or a restart after upgrade
     * a reference to the Supervisor services (syscall) object
     * configured initialization/upgrade parameters (including endowments)
@@ -850,30 +907,30 @@ distinct group of operations.
   a promise contained within the User Code's state, possibly triggering
   execution of `then` handlers registered on that promise
 
-    \* Note: the `Invoke` and `Settle` operations are not actually entry points
-    exposed on the User Code Interface per se.  Instead, they represent the
-    actual direct invocation, resolution, or rejection operations on the
-    relevant targets.  This is possible because the Supervisor and the User Code
-    execute in the same address space.  Externally initiated invocations or
-    settlements are only possible for targets that have previously been exported
-    by the User Code by earlier outbound messages or promise settlements.
+    \* Note: the `Invoke` and `Settle` are not actually methods exposed on the
+    User Code Interface per se.  Instead, they represent the actual direct
+    method invocation, or promise resolution/rejection on the relevant targets.
+    This is possible because the Supervisor and the User Code execute in the
+    same address space.  Externally initiated invocations or settlements are
+    only possible for targets that have previously been exported by the User
+    Code by earlier outbound messages or promise settlements.
 
-#### User Code to Supervisor Operations: Vat Services API
+#### User Code to Supervisor Methods: Vat Services API
 
 - `SendObjectMessage(`_`target`_`, `_`args`_`)` -- Send an Object Message to
   some target external to the Vat
 - `SettlePromise(`_`promise`_`, `_`successFlag`_`, `_`value`_`)` -- Notify the
   world outside the Vat of the settlement of some previously exported promise
 - `Exit(`_`status`_`)` -- Permanently shutdown this Vat
-- Persistent data store operations TBD
+- Persistent data store methods TBD
 
     In all cases the actions initiated by User Code invocations of Vat Services
-    API operations do not take place immediately.  Instead, they are accumulated
+    API methods do not take place immediately.  Instead, they are accumulated
     into the crank completion record for whatever crank the Vat is currently
     executing, and will be acted on collectively when the User Code finishes and
     surrenders agency to the Supervisor. At that time the actions will be
     executed by the Supervisor or added to the completion record that will be
-    relayed to the Kernel via the Kernel's `ReceiveCrankCompletion` operation as
+    relayed to the Kernel via the Kernel's `ReceiveCrankCompletion` method as
     part of executing the ken protocol on the Vat's behalf.
 
 
@@ -889,12 +946,12 @@ we expect there to be multiple flavors of Console UI for different kinds of
 users and for different purposes, so even in a mature system there's no
 definitive design to specify.
 
-The Console Deamon exists mainly to mediate access to the Cluster in terms of
+The Console Daemon exists mainly to mediate access to the Cluster in terms of
 Petnames rather than raw, low-level Object References.  It runs as a separate
 process so that the mapping table can be managed independently from the comings
-and goings of Console UI instances. ***OPEN DESIGN QUESTION**: Might the
-Console Deaemon be better conceptualized not as a background process but as a
-Kernel interface library (to be linked directly into individual Console UI
+and goings of Console UI instances. ***OPEN DESIGN QUESTION**: Might the Console
+Daemon be better conceptualized not as a background process but as a Kernel
+interface library (to be linked directly into individual Console UI
 implementations) that accesses a shared Petname table database? This might
 simplify some things, though it would require adopting a database that supports
 concurrent access by multiple readers and writers.  I have an intuition that
@@ -910,25 +967,25 @@ The Console Daemon nominally presents two interfaces, but really only one:
 - Kernel to Console Daemon
 
 The Console Services Interface is essentially a tamed version of the Kernel
-Management API, exposing those Kernel operations that are suitable for direct
+Management API, exposing those Kernel methods that are suitable for direct
 manipulation by a user in form adapted to such use.
 
 The Kernel to Console Daemon interface isn't really an interface in the sense of
-all the other interfaces we're defining here. There are no actual operations, as
+all the other interfaces we're defining here. There are no actual methods, as
 all information that flows from the Kernel to the Console does so in the context
-of responses to Kernel Management API operations rather than the Kernel
-initiating an operation itself -- in principle the Kernel should be able run on
-its own for extended periods of time without any Console attached, so it only
-speaks to the Console when the Console speaks to it.
+of responses to Kernel Management API methods rather than the Kernel initiating
+an operation itself -- in principle the Kernel should be able run on its own for
+extended periods of time without any Console attached, so it only speaks to the
+Console when the Console speaks to it.
 
-#### Console UI to Console Daemon Operations: Console Services Interface
+#### Console UI to Console Daemon Methods: Console Services Interface
 
-Essentially all of the operations described above for the Kernel that are tagged
+Essentially all of the methods described above for the Kernel that are tagged
 with **C** are replicated on the Console Services Interface.  The key difference
 is that Object References (as found, for example, in message deliveries) are
 expressed in terms of Petnames.
 
-Note that most of these Kernel operations are quite inappropriate for direct
+Note that most of these Kernel methods are quite inappropriate for direct
 exposure to human users, but are instead made available so that the Console UI
 can implement higher-level operations that _are_ appropriate to give to people
 directly (without taking a position as to what those appropriate operations
@@ -942,7 +999,7 @@ them by accident when they don't know what they're doing, just as you wouldn't
 provide an ordinary user with a hex debugger that lets them poke directly into
 memory.
 
-The remaining operations that are unique to the Console Services Interface are
+The remaining methods that are unique to the Console Services Interface are
 concerned with managing the Console's Petname table, which maps between
 user-provided Petnames and Krefs.
 
@@ -969,4 +1026,4 @@ handling promises and eventual send
 
 persistent storage services for kernel and vat
 
-three party handoff - priority? neccessary? threat or menace?
+three party handoff - priority? necessary? threat or menace?
