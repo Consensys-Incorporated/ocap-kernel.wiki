@@ -376,6 +376,11 @@ possible forms an Object Reference may take depending on context:
   However, such coincidences cannot be relied on and even when they do happen no
   deeper meaning can safely be inferred from them.)
 
+In addition, this writeup will at times use **EREF** (short for "endpoint
+reference") as a generic term in contexts where we might be talking about either
+a Vref or an Rref, since it will be less cumbersome than repeating the phrase
+"Vref or Rref as appropriate" over and over again.
+
 ## Inter-Cluster Communication and Ocap URLs
 
 A **CHANNEL** is a communications connection between two Clusters that provides
@@ -556,6 +561,8 @@ potentially much more complicated and idiosyncratic `body`.
 An Object Message is represented by a Data Object that contains all the message
 elements in a standardized form. For our purposes, a message consists of:
 
+- _target_ - a singular Object Reference indicating the Object to which the
+  message should be delivered
 - _method_ - a string labeling the method to be invoked on the message target
 - _arguments_ - an array of zero or more values that are the arguments to the
   method call. These values can be primitive data values, Object References, or
@@ -564,20 +571,11 @@ elements in a standardized form. For our purposes, a message consists of:
 - _result_ - a singular Object Reference indicating a promise that, when
   settled, will constitute the result of the method invoked
 
-A minor complication to the translation story stems from the fact that the
-message target (i.e., the Object to which the message is being sent) is not
-considered to be one of these message elements.  It's not in the message per se,
-since a given message may pass through multiple handlers before reaching the
-Object that will ultimately act upon it directly.  In some cases, a message may
-need to be processed prior to the target being known.  In other cases, a given
-message may be reused, for example to send it to multiple recipients. The target
-is instead generally represented as a separate parameter when appropriate, such
-as when invoking a message send or message delivery operation.  However, at the
-point we translate a message we will generally also need to translate the target
-Reference.  Fortunately, this is not a significant problem, since the
-translation operation itself will be invoked from a context where the target
-Reference was a parameter, and therefor will be in hand at the point it requires
-translation.
+We will sometimes collectively refer to all the message elements _except_ the
+target as the _message payload_.  It is useful to distinguish this as its own
+abstraction because in some cases, a message may need to be handled or processed
+prior to the target being known.  For example, we may want to reuse a given
+message payload in order to send the same message to multiple recipients.
 
 ### Kernel
 
@@ -809,6 +807,131 @@ groups.  This grouping does not imply any deeper semantics.
   including its persistent state
 - `DumpChannelInfo(`_`channelID`_`)` **[C]** -- Provide an info record about a
   Channel, including its c-lists
+
+#### Kernel Operation
+
+The primary job of the kernel is routing Object Messages to and from Objects in
+its Vats. Each message has a source and a destination, either of which could be
+in one of its Vats or in some remote Cluster. (One might ask about the case
+where both source _and_ destination are in remote Clusters and the Kernel is
+simply acting as a relay without any of its Vats actually participating. I
+believe the logic of the Kernel's operation will handle this case transparently
+and automatically.  However, in the interest of not piling on complications, I'm
+not going to spend much energy right now analyzing this.  Even so, this case
+could prove important in the future so, let's make a note not to forget about
+it.)
+
+We'll use the term ENDPOINT to denote something that can be the source or
+destination of an Object Message.  (NOTE: for purposes of this discussion I'm
+going to treat notifications of promise resolutions and rejections as if they
+were Object Messages. The way these get handled within the Endpoints is quite
+different from how Object Messages get handled, but the logic of communications
+and routing is identical.) There are three kinds of Endpoints we are concerned
+with:
+
+- remote Clusters, connected via Channels to the Kernel
+- local Vats, which the Kernel is managing
+- the Console, mostly trivial for purposes of this discussion, but needs to be
+  accounted for
+
+Each Endpoint that the Kernel is connected to is both the source of an ordered
+stream of messages to the Kernel and the destination of an ordered stream of
+messages going in the other direction.  Each message in a stream contains a
+sequence number, an ordinal indicating the message's position in the stream,
+counting upwards monotonically from 1.  Sequence number counters in each
+direction are scoped to the Endpoint and last for the life of the relationship
+between that Endpoint and the Kernel. Note that this scope extends beyond the
+life of the raw, low-level communications connection between the two parties. In
+all cases, that low-level connection can be broken (either deliberately or as
+the result of network errors or process crashes) and then resumed, while the
+Endpoint-Kernel relationship remains intact.  However, note that for a remote
+Cluster, sequence numbers are scoped to the Channel; the Channel wraps a
+connection that can come and go, but if the Channel itself is closed or lost and
+then a new Channel to the same Cluster is opened, the message streams and the
+associated sequence counters are reset.
+
+For each Endpoint, the Kernel maintains the following data:
+
+- `recvCount` -- The count of messages received from the Endpoint
+- `sendCount` -- The count of messages sent to the Endpoint
+- `sendAckCount` -- The sequence number of the last message sent to the Endpoint
+  for which acknowledgement has been received
+- `sendQueue` -- A queue of messages that have been received from the Endpoint
+  but not yet transmitted to their final destination
+- `sentMsgs` -- A collection of messages that have been transmitted to the
+  Endpoint but not yet acknowledged
+- `erefToKref` -- A table mapping from the given Endpoint's Object Reference
+  namespace to the Kernel's
+- `krefToEref` -- A table mapping from the Kernel's Object Reference namespace
+  to the given Endpoint's
+
+Initially, `recvCount`, `sendCount`, and `sendAckCount` are all 0, while
+`sendQueue`, `sentMsgs`, `erefToKref`, and `krefToEref` are empty.
+
+In addition, the Kernel keeps a single global table that is independent of Endpoint:
+
+- `krefToEndpoint` -- A table mapping each Kref to the Endpoint from which the
+  Object Reference it denotes was imported
+
+All of these values are kept in persistent storage (i.e., they will survive
+crash and restart of the Kernel process).  This writeup will begin with the
+simplifying assumption that this data is always immediately and synchronously
+written to persistent storage whenever it is updated.  In the interest of
+performance, in practice we don't actually need to persist this aggressively, as
+long as certain rules are followed.  However, the particulars of those rules
+complicate the story, so in the interest of clarity we will describe the
+persistence rules and related complications separately.
+
+The logic of message routing flows like this:
+
+   When a message `msg` arrives from Endpoint `ep`:
+   1. If `msg.seqnum` is <= `ep.recvCount`, discard the message and take no
+      further action.  Otherwise:
+   2. If `msg.seqnum` is != `ep.recvCount + 1`, raise a _MessageOutOfOrder_
+      error
+   3. Translate `msg` into `kmsg` by mapping it from the Endpoint namespace to
+      the Kernel namespace, replacing each Reference `r` in `msg` (`msg.target`,
+      `msg.arguments.slots[]`, and `msg.result`) with `ep.erefToKref[r]`.  If
+      there is no mapping table entry for `r` then:
+       - If `r` is `msg.target`, raise an _UnknownMessageTarget_ error
+       - Otherwise add a new export from `ep` to the Kernel:
+           1. Generate a new Kref `k`
+           2. Add a new entry `krefToEndpoint[k] = ep`
+           3. Add a new entry `ep.erefToKref[r] = k`
+   4. Push the translated message `kmsg` onto `krefToEndpoint[kmsg.target].sendQueue`
+   5. Increment `ep.recvCount`
+   6. Transmit to `ep` an acknowledgement of `ep.recvCount` (Note: in practice
+      this acknowledgement doesn't actually need to be transmitted eagerly but
+      can be nagled.  It can wait to piggyback on top of the next communication
+      one would be sending to `ep` anyway, or simply be deferred for a time.)
+
+   When `ep.sendQueue` is not empty:
+   1. Pop `kmsg` off `ep.sendQueue`
+   2. Translate `kmsg` into `msg` by mapping it from the Kernel namespace to
+      the Endpoint namespace, replacing each Reference `r` in `kmsg` (`kmsg.target`,
+      `kmsg.arguments.slots[]`, and `kmsg.result`) with `ep.krefToEref[r]`.  If
+      there is no mapping table entry for `r` then:
+       - If `r` is `kmsg.target`, raise an _InternalConsistencyFailure_ error
+       - Otherwise add a new import from the Kernel to `ep`:
+           1. Generate a new Eref `e`
+           2. Add a new entry `ep.krefToEref[r] = e`
+   3. Increment `ep.sendCount`
+   4. Add a new entry `ep.sentMsgs[ep.sendCount] = msg`
+   5. Transmit `msg` to `ep`
+
+   When an acknowledgment of `seqnum` arrives from Endpoint `ep`:
+   1. Delete all entries `ep.sentMsgs[n]` where `n <= seqnum`
+   2. Set `ep.sendAckAcount` to `seqnum`
+
+   When a retransmit request for `seqnum` arrives from Endpoint `ep`:
+   1. If `seqnum` <= `ep.sendAckCount`, raise a _SequenceFailure_ error
+   2. If `ep.sendCount` < `seqnum`, raise a _SequenceFailure_ error
+   3. If `ep.sentMsgs[seqnum]` does not exist, raise _SequenceFailure_ error
+   4. Transmit to `ep` each message `ep.sentMsgs[n]` where `n >= seqnum`
+
+   To re-establish connectivity with `ep` after an interruption in the
+   underlying communications connection:
+   1. Transmit to `ep` a retransmit request for `ep.recvCount`
 
 ### Vats
 
