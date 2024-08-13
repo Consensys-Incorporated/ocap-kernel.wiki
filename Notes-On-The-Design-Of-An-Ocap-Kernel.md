@@ -577,6 +577,158 @@ abstraction because in some cases, a message may need to be handled or processed
 prior to the target being known.  For example, we may want to reuse a given
 message payload in order to send the same message to multiple recipients.
 
+#### Ken
+
+The interactions between a Kernel and its Vats, and between Clusters (which is to
+say, between Kernels) are mediated by a protocol known as Ken. (The name itself
+doesn't stand for anything in particular; it's an allusion to Tyler Close's
+Waterken system in which the underlying principles were first articulated.)  Ken
+is described in more detail in [this paper from HP
+Labs](https://www.researchgate.net/publication/228788109_Output-Valid_Rollback-Recovery)
+and [this paper given at Usenix
+2012](https://www.usenix.org/system/files/conference/atc12/atc12-final206-7-20-12.pdf).
+
+The purpose of many communications protocols, such as TCP/IP or X.25, is to
+compensate for the unreliability of the underlying data communications link,
+which can fail in a myriad of ways.  Ken is not really one of those; its job is
+to compensate for the unreliability of the endpoints themselves.  This is
+particularly important with systems of asynchronously interacting autonomous
+processes which are attempting to cooperate despite not being under a common
+administrative umbrella.  In point of fact, Ken is not really a protocol as such
+but more of a design pattern that describes how communicating processes should
+behave and interact so as to ensure, as the papers describing it say,
+"output-valid rollback-recovery", a kind of fault tolerance that maintains
+global consistency of system state despite having autonomous components that can
+fail unpredictably.
+
+Ken works particularly well in systems composed of event-loop driven processes,
+which is what this design is proposing. The basic outline is as follows:
+
+   1. When a message is received, record its contents in a persistent medium
+      before processing it.
+   2. After it has been persisted, acknowledge its receipt to the sender.
+   3. Process each received message to completion, one at at time. Only persist
+      process state when completion is reached.
+   4. Persistent process state must include the contents of any additional
+      messages that were sent as part of this processing activity.
+   5. These sent messages are only transmitted after they have been persisted.
+   6. Only after a transmitted message has been acknowledged by its recipient
+      can the message be removed from the sender's persistent record.
+
+The idea is that all permanent external consequences of processing an event --
+both state changes and message output -- manifest atomically.  In particular,
+when an event handler sends a message, what it is really doing is adding that
+message to a queue of messages that will be released in a batch when it is done
+handling the event. If the handling of the event is aborted during processing,
+whether deliberately or as the consequence of system failure, it is as if the
+event processing never happened.
+
+When an aborted process is restarted, part of its recovery procedure is to
+reconnect to any other processes it had been in communications with. Since it
+was persisting messages as they were received, it knows where it was in each
+incoming message stream and can request its counterpart on that stream to
+retransmit any messages that were missed.
+
+Each ENDPOINT of a connection between two processes can be both the source and
+the destination of messages. In particular, in the Ken framework each Endpoint
+is the source of an ordered stream of messages to its counterpart and the
+destination of a stream of messages going in the opposite direction.  Each
+message in one of these streams contains a sequence number, an ordinal
+indicating the message's position in the stream, counting upwards monotonically
+from 1.  Sequence number counters in each direction are scoped to the Endpoint
+and last for the life of the connection. Note that when we talk about the
+"connection" between Endpoints, we are talking about the communications
+relationship between them that Ken provides.  The scope of this connection
+potentially (depending on implementation) extends beyond the life of the raw,
+low-level communications link between the two parties that the Ken relationship
+is built on top of. In such cases, that low-level link can be broken (either
+deliberately or as the result of network errors or process crashes) and then
+resumed, while the message streams that the connection carries remain intact.
+
+For purposes of explanation, it's useful to see things from the perspective of a
+single process. We'll refer to the process itself as the LOCAL ENDPOINT (or
+simply as LOCAL to avoid verbosity) and other processes that it has connections
+to as REMOTE ENDPOINTS (or REMOTES).
+
+For each connection, Local maintains the following data:
+
+- `recvCount` -- The count of messages received from Remote
+- `sendCount` -- The count of messages sent to Remote
+- `sendAckCount` -- The sequence number of the last message sent to Remote
+  for which acknowledgement has been received
+- `sendQueue` -- A queue of messages to Remote that have been produced by Local
+  computational activity but not yet transmitted
+- `sentMsgs` -- A collection of messages that have been transmitted to Remote
+  but not yet acknowledged
+- `recvQueue` -- A queue of messages that have been received from Remote but not
+  yet processed
+
+At the start of the connection, `recvCount`, `sendCount`, and `sendAckCount` are
+all 0, while `sendQueue`, `sentMsgs`, and `recvQueue` are empty.
+
+In addition, for each incoming message, Local maintains a notional
+`toSendQueue`, an ordered collection of messages that begins empty and
+accumulates outgoing messages as the corresponding incoming message is being
+processed.
+
+All of these values are kept in persistent storage (i.e., they will survive
+crash and restart of the Local process).  This writeup will begin with the
+simplifying assumption that this data is always immediately and synchronously
+written to persistent storage whenever it is updated.  In the interest of
+performance, in practice we don't actually need to persist this aggressively, as
+long as certain rules are followed.  However, the particulars of those rules
+complicate the story, so in the interest of clarity we will describe the
+persistence rules and related complications separately.
+
+The logic of message exchange with Remote `rem` goes like this:
+
+   When a message `msg` arrives from `rem`:
+   1. If `msg.seqnum` is <= `rem.recvCount`, discard the message and take no
+      further action.  Otherwise:
+   2. If `msg.seqnum` is != `rem.recvCount + 1`, raise a _MessageOutOfOrder_
+      error
+   3. Push the received message `msg` onto `rem.recvQueue`
+   4. Increment `rem.recvCount`
+   5. Transmit to `rem` an acknowledgement of `rem.recvCount` (Note: in practice
+      this acknowledgement doesn't actually need to be transmitted eagerly but
+      can be nagled.  It can wait to piggyback on top of the next communication
+      one would be sending to `rem` anyway, or simply be deferred for a time.)
+
+   When `rem.sendQueue` is not empty:
+   1. Pop `msg` off `rem.sendQueue`
+   2. Increment `rem.sendCount`
+   3. Add a new entry `rem.sentMsgs[rem.sendCount] = msg`
+   4. Transmit `msg` to `rem`
+
+   When `rem.recvQueue` is not empty:
+   1. Pop `rmsg` off `rem.recvQueue`
+   2. Set `rmsg.toSendQueue` to an empty collection
+   3. Process `rmsg`; any messages sent during processing are pushed onto
+      `rmsg.toSendQueue`
+   4. (Atomically) While `rmsg.toSendQueue` is not empty:
+       1. Pop `smsg` off `rmsg.toSendQueue`
+       2. Push `smsg` onto `smsg.target.sendQueue`
+
+   When an acknowledgment of `seqnum` arrives from `rem`:
+   1. Delete all entries `rem.sentMsgs[n]` where `n <= seqnum`
+   2. Set `rem.sendAckAcount` to `seqnum`
+
+   When a retransmit request for `seqnum` arrives from `rem`:
+   1. If `seqnum` <= `rem.sendAckCount`, raise a _SequenceFailure_ error
+   2. If `rem.sendCount` < `seqnum`, raise a _SequenceFailure_ error
+   3. If `rem.sentMsgs[seqnum]` does not exist, raise _SequenceFailure_ error
+   4. Transmit, to `rem`, each message `rem.sentMsgs[n]` where `n >= seqnum`
+
+   To re-establish connectivity with `rem` after an interruption in the
+   underlying communications link or a restart of the Local process:
+   1. Transmit to `rem` a retransmit request for `rem.recvCount`
+   2. Compute `lastSent`, where `rem.sentMsgs[lastSent]` is the message most
+      recently transmitted to `rem`
+   3. Transmit a `lastSent` status update to `rem`
+
+   When a `lastSent` status update arrives from `rem`
+   1. If `lastSent > rem.recvCount`, transmit to `rem` a retransmit request for `rem.recvCount`
+
 ### Kernel
 
 The Kernel interacts with three different (kinds of) entities via three
@@ -821,75 +973,48 @@ not going to spend much energy right now analyzing this.  Even so, this case
 could prove important in the future so, let's make a note not to forget about
 it.)
 
-We'll use the term ENDPOINT to denote something that can be the source or
-destination of an Object Message.  (NOTE: for purposes of this discussion I'm
-going to treat notifications of promise resolutions and rejections as if they
-were Object Messages. The way these get handled within the Endpoints is quite
-different from how Object Messages get handled, but the logic of communications
-and routing is identical.) There are three kinds of Endpoints we are concerned
-with:
+For purposes of this discussion we will treat notifications of promise
+resolutions and rejections as if they were Object Messages. The way these get
+handled within the Endpoints is quite different from how Object Messages get
+handled, but the logic of communications and routing is identical.
+
+From the Kernel's perspective, there are three kinds of Endpoints we are
+concerned with:
 
 - remote Clusters, connected via Channels to the Kernel
 - local Vats, which the Kernel is managing
 - the Console, mostly trivial for purposes of this discussion, but needs to be
   accounted for
 
-Each Endpoint that the Kernel is connected to is both the source of an ordered
-stream of messages to the Kernel and the destination of an ordered stream of
-messages going in the other direction.  Each message in a stream contains a
-sequence number, an ordinal indicating the message's position in the stream,
-counting upwards monotonically from 1.  Sequence number counters in each
-direction are scoped to the Endpoint and last for the life of the relationship
-between that Endpoint and the Kernel. Note that this scope extends beyond the
-life of the raw, low-level communications connection between the two parties. In
-all cases, that low-level connection can be broken (either deliberately or as
-the result of network errors or process crashes) and then resumed, while the
-Endpoint-Kernel relationship remains intact.  However, note that for a remote
-Cluster, sequence numbers are scoped to the Channel; the Channel wraps a
-connection that can come and go, but if the Channel itself is closed or lost and
-then a new Channel to the same Cluster is opened, the message streams and the
-associated sequence counters are reset.
+The Kernel manages its communications with these Endpoints following the rules
+of the Ken protocol, described above.  However, note that for a remote Cluster,
+connections (and related data such as sequence numbers) are scoped to the
+Channel; the Channel wraps a communications link that can come and go, but if
+the Channel itself is closed or lost and then subsequently new Channel to the
+same Cluster is opened, the message streams and the associated sequence counters
+are reset.
 
-For each Endpoint, the Kernel maintains the following data:
+In addition to the counters and queues required by Ken, for each Endpoint, the
+Kernel maintains the following data:
 
-- `recvCount` -- The count of messages received from the Endpoint
-- `sendCount` -- The count of messages sent to the Endpoint
-- `sendAckCount` -- The sequence number of the last message sent to the Endpoint
-  for which acknowledgement has been received
-- `sendQueue` -- A queue of messages that have been received from the Endpoint
-  but not yet transmitted to their final destination
-- `sentMsgs` -- A collection of messages that have been transmitted to the
-  Endpoint but not yet acknowledged
-- `erefToKref` -- A table mapping from the given Endpoint's Object Reference
+- `erefToKref` -- A table mapping from the Remote Endpoint's Object Reference
   namespace to the Kernel's
 - `krefToEref` -- A table mapping from the Kernel's Object Reference namespace
-  to the given Endpoint's
+  to the Remote Endpoint's
 
-Initially, `recvCount`, `sendCount`, and `sendAckCount` are all 0, while
-`sendQueue`, `sentMsgs`, `erefToKref`, and `krefToEref` are empty.
+Initially, `erefToKref` and `krefToEref` are empty.
 
-In addition, the Kernel keeps a single global table that is independent of Endpoint:
+In addition, the Kernel maintains a single global table that is independent of Endpoint:
 
-- `krefToEndpoint` -- A table mapping each Kref to the Endpoint from which the
-  Object Reference it denotes was imported
+- `krefToEndpoint` -- A table mapping each Kref to the Remote Endpoint from
+  which the Object Reference it denotes was imported
 
-All of these values are kept in persistent storage (i.e., they will survive
-crash and restart of the Kernel process).  This writeup will begin with the
-simplifying assumption that this data is always immediately and synchronously
-written to persistent storage whenever it is updated.  In the interest of
-performance, in practice we don't actually need to persist this aggressively, as
-long as certain rules are followed.  However, the particulars of those rules
-complicate the story, so in the interest of clarity we will describe the
-persistence rules and related complications separately.
-
-The logic of message routing flows like this:
+The logic of message routing follows that of Ken generally, with a few important
+wrinkles:
 
    When a message `msg` arrives from Endpoint `ep`:
-   1. If `msg.seqnum` is <= `ep.recvCount`, discard the message and take no
-      further action.  Otherwise:
-   2. If `msg.seqnum` is != `ep.recvCount + 1`, raise a _MessageOutOfOrder_
-      error
-   3. Translate `msg` into `kmsg` by mapping it from the Endpoint namespace to
+   1. Validate the sequence number according to normal Ken rules
+   2. Translate `msg` into `kmsg` by mapping it from the Endpoint namespace to
       the Kernel namespace, replacing each Reference `r` in `msg` (`msg.target`,
       `msg.arguments.slots[]`, and `msg.result`) with `ep.erefToKref[r]`.  If
       there is no mapping table entry for `r` then:
@@ -898,12 +1023,8 @@ The logic of message routing flows like this:
            1. Generate a new Kref `k`
            2. Add a new entry `krefToEndpoint[k] = ep`
            3. Add a new entry `ep.erefToKref[r] = k`
-   4. Push the translated message `kmsg` onto `krefToEndpoint[kmsg.target].sendQueue`
-   5. Increment `ep.recvCount`
-   6. Transmit to `ep` an acknowledgement of `ep.recvCount` (Note: in practice
-      this acknowledgement doesn't actually need to be transmitted eagerly but
-      can be nagled.  It can wait to piggyback on top of the next communication
-      one would be sending to `ep` anyway, or simply be deferred for a time.)
+   3. Push the translated message `kmsg` onto `krefToEndpoint[kmsg.target].sendQueue`
+   4. Handle sequence numbers and acknowledgement according to normal Ken rules
 
    When `ep.sendQueue` is not empty:
    1. Pop `kmsg` off `ep.sendQueue`
@@ -915,23 +1036,10 @@ The logic of message routing flows like this:
        - Otherwise add a new import from the Kernel to `ep`:
            1. Generate a new Eref `e`
            2. Add a new entry `ep.krefToEref[r] = e`
-   3. Increment `ep.sendCount`
-   4. Add a new entry `ep.sentMsgs[ep.sendCount] = msg`
-   5. Transmit `msg` to `ep`
+   3. Add `msg` to `ep.SentMsgs` and transmit according to normal Ken rules
 
-   When an acknowledgment of `seqnum` arrives from Endpoint `ep`:
-   1. Delete all entries `ep.sentMsgs[n]` where `n <= seqnum`
-   2. Set `ep.sendAckAcount` to `seqnum`
-
-   When a retransmit request for `seqnum` arrives from Endpoint `ep`:
-   1. If `seqnum` <= `ep.sendAckCount`, raise a _SequenceFailure_ error
-   2. If `ep.sendCount` < `seqnum`, raise a _SequenceFailure_ error
-   3. If `ep.sentMsgs[seqnum]` does not exist, raise _SequenceFailure_ error
-   4. Transmit to `ep` each message `ep.sentMsgs[n]` where `n >= seqnum`
-
-   To re-establish connectivity with `ep` after an interruption in the
-   underlying communications connection:
-   1. Transmit to `ep` a retransmit request for `ep.recvCount`
+The difference, in summary, is that the Object References embedded in Object
+Messages undergo namespace translation appropriate for the Remote Endpoint.
 
 ### The Structure of Object References
 
