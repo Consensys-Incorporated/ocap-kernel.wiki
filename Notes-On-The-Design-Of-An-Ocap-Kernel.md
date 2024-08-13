@@ -28,8 +28,8 @@ resemble the latter.
 games." -- not T. S. Eliot
 
 We probably should pick a proper label for this thing we are creating.  We've
-been referring to it as the "ocap kernel", but I think it's more than that.
-While our team is labeled "the ocap kernel team" (and I suspect the higher level
+been referring to it as "The Ocap Kernel", but I think it's more than that.
+While our team is labeled "The Ocap Kernel Team" (and I suspect the higher level
 management discussions that lead to our being organized and tasked with doing
 this probably used this language as well), there's a distinction to be made
 between the platform as a whole and the kernel per se.  In particular, I expect
@@ -39,7 +39,7 @@ supervisory code that lives inside the vat but above any user code.  This
 component is clearly part of our platform but definitionally is not part of the
 kernel.
 
-(Though I *will* note in passing that "ocap kernel" conveniently abbreviates as
+(Though I *will* note in passing that "Ocap Kernel" conveniently abbreviates as
 "OK", which might be a source of amusement as we contemplate the Naming Of
 Things.)
 
@@ -120,8 +120,8 @@ outside that Vat, the message may contain **OBJECT REFERENCES** that designate
 Behavioral Objects (which are typically, but by no means necessarily, contained
 within the Vat sending the message).  When a message is received by a Vat from
 the outside world, the message may contain Object References that designate
-Behavioral Objects contained by other Vats.  Such References can be used by code
-within the Vat as targets for future messages it might send.
+Behavioral Objects, possibly contained by other Vats.  Such References can be
+used by code within the Vat as targets for future messages it might send.
 
 Broadly speaking, a Vat consists of two parts: a **SUPERVISOR** and **USER CODE**.
 
@@ -149,8 +149,8 @@ responsible for:
   final design.
 
 User Code is a bundle of arbitrary, user-provided JavaScript that is executed
-within a compartment that the Supervisor maintains for that purpose.  In
-general, User Code is untrusted, except insofar as we might have some kind of
+within a compartment that the Supervisor creates and manages for that purpose.
+In general, User Code is untrusted, except insofar as we might have some kind of
 vetting and certification procedure in place for a limited number of special,
 privileged applications to be granted special endowments that provide
 capabilities to perform selected sensitive operations that are normally closely
@@ -253,7 +253,7 @@ actual recipient.
 
 The primary way (aside from bootstrapping, about which more in a moment) that a
 Vat could know the identity of an Object outside itself is if the reference to
-that Object had previously been imported into the Vat as an argument of an
+that Object had previously been imported into the Vat in the arguments of an
 earlier message, which in turn means that that Object Reference had to have been
 exported by the originating Vat as part of (or prior to) sending that earlier
 message.  Export preceding import means that the Kernel is always able to
@@ -285,7 +285,7 @@ internal organization of a Cluster to be the Cluster's private business.
 Outside an Object's containing Cluster we only associate a Reference to it with
 the Cluster itself.  Another way of putting this is: since you don't have
 visibility into the inner workings of a Cluster, you must treat all the Objects
-within the Cluster as if the Cluster was a single giant Vat, and that any
+exported from the Cluster as if the Cluster was a single giant Vat, and that any
 finer-grained distinction within that Cluster that you might become aware of is
 an illusion presented to you by the Cluster's Kernel.  The logic of References
 begetting References via message passing in the intra-Cluster case is
@@ -321,8 +321,8 @@ which are text strings that can be communicated via pretty much any means you
 like (email, SMS, PostIt notes, QR codes on the sides of buses, etc.).  The two
 directions of translation (from Ocap URL to Object Reference and vice versa) are
 treated as capabilities that are made available to the user via the Console.
-From the Console these capabilities may be used directly or granted to selected
-Objects to which the user has access.
+From the Console these capabilities may be used directly or selectively granted
+to Objects to which the user has access.
 
 Taken all together, the arrangements discussed above imply five different
 possible forms an Object Reference may take depending on context:
@@ -347,13 +347,13 @@ possible forms an Object Reference may take depending on context:
   scope of an established point-to-point communications Channel between two
   Clusters (more on Channels below). An Rref does not survive the Channel it is
   associated with. An Rref is generated when the Kernel for one Cluster exports
-  an Object Reference into the Channel connecting it to the Kernel for another
-  Cluster.
+  an Object Reference into the Channel connecting it to another Cluster's
+  Kernel.
 
 - An **OCAP URL** is an externalizable string that designates an object globally
   in a form suitable for transmission out of band.  It incorporates addressing
-  information that allows Kernel identify the Cluster containing the Object it
-  refers to and create a Channel to it if one does not already exist or to
+  information that allows a Kernel to identify the Cluster containing the Object
+  it refers to and create a Channel to it if one does not already exist or to
   obtain the existing Channel if one does.  It designates an Object in a way
   that is independent of whether the Cluster containing the Object is currently
   available or not and independent of the Channel used to establish
@@ -511,20 +511,25 @@ described in this section consists of System Messages; some of these System
 Messages will carry Object Messages in their payloads.
 
 Typically, connections between processes on the same machine will be carried by
-interprocess pipes. Channels, which nominally connect across machine boundaries,
-will be carried via a network protocol layered over TCP/IP.  In any case, these
-connections are always asynchronous and bidirectional.  We will of course hide
-all that under an abstraction layer so that the components themselves are
-shielded from having to know the particulars of how they talk to each other.
+interprocess pipes.  Channels, which nominally connect across machine
+boundaries, will be carried via a network protocol layered over TCP/IP.  In any
+case, these connections are always asynchronous and bidirectional.  We will of
+course hide all that under an abstraction layer so that the components
+themselves are shielded from having to know the particulars of how they talk to
+each other.  (In particular, for clarity of exposition I'm deliberately
+describing things here using Unix-like abstractions such as processes and pipes,
+though in the browser environment we'll more likely be wrapping the
+aforementioned abstraction layer around web workers and their associated browser
+APIs.)
 
 Between any two kinds of components we define an interface that specifies what
 the allowed messages in each direction are and what operations they invoke.
 Every component implements some set of methods, some of which may be made
 available on more than one of its interfaces.  In this sense, methods and
 interfaces are slightly orthogonal, despite most methods being
-interface-specific.  Consequently, we will describe the some of the components
-below in terms of the methods they provide (and the operations they realize) and
-then separately indicate which interfaces those methods are exposed on.
+interface-specific.  Consequently, some of the component descriptions below will
+present the methods the components provide (and the operations they realize)
+separately from listing which interfaces those methods are exposed on.
 
 ### Message Translation
 
@@ -646,9 +651,9 @@ deliberately or as the result of network errors or process crashes) and then
 resumed, while the message streams that the connection carries remain intact.
 
 For purposes of explanation, it's useful to see things from the perspective of a
-single process. We'll refer to the process itself as the LOCAL ENDPOINT (or
-simply as LOCAL to avoid verbosity) and other processes that it has connections
-to as REMOTE ENDPOINTS (or REMOTES).
+single process. We'll refer to the process itself as the **LOCAL ENDPOINT** (or
+simply as **LOCAL** to avoid verbosity) and other processes that it has
+connections to as **REMOTE ENDPOINTS** (or **REMOTES**).
 
 For each connection, Local maintains the following data:
 
@@ -741,17 +746,17 @@ different interfaces:
 In the individual method descriptions, each method will be tagged with markers
 indicating which interface or interfaces expose it and how:
 
-- **C** - Console: the Kernel Management API
-- **V** - Vat: the Syscall API
-- **R** - Remote: the Remote API
+- **C** - Console: the method is part of the Kernel Management API
+- **V** - Vat: the method is part of the Syscall API
+- **R** - Remote: the method is part of the Remote API
 - **I** - internal, meaning that in addition to its appearance in one or more of
   the regular Kernel interfaces, the method is also employed as a compositional
   building block in the realization of other methods
 - **O** - Ocap, meaning the method may be made available to selected Vats as an
   endowment (i.e., provided to the Vat's User Code at the time the Vat is
   launched), in the form of a (potentially revocable) object capability that
-  allows the method to be invoked from within the Vat to which the capability
-  has been specifically granted
+  allows the method to be invoked from within the Vat (potentially by User Code)
+  to which the capability has been specifically granted
 
 Inbound to the Kernel, messages are consumed eagerly (though subject to rate
 limiting to protect against attacks on availability) from the connection upon
@@ -762,8 +767,8 @@ priority over Channels, while contending traffic from multiple Vats or multiple
 Channels are serviced round-robin. More complicated scheduling strategies are
 possible and might be worth exploring, but I think that at this stage in our
 design process we know too little about our requirements and our likely
-operating ecosystem to have actionable opinions about what, if any, alternatives
-might be desirable.
+operating ecosystem to have actionable opinions about what, if any, alternative
+scheduling schemes might be desirable.
 
 Outbound from the Kernel, messages are transmitted immediately, though subject
 to whatever buffering the host operating system might employ.  In the fullness
@@ -804,13 +809,14 @@ groups.  This grouping does not imply any deeper semantics.
             1. Invoke `TerminateChannel(`_`channelID`_`)`
             2. Send appropriate error feedback to the Console
 
-    \* Note: this not actually a method, and it is not exposed on any Kernel
-    interface, since it cannot be invoked by sending a message to the Kernel: by
-    definition, at the time it is initiated there is no Kernel to send a message
-    to.  Instead, it is the operation implied by launching the Kernel
-    application at the operating system level in the first place.  Parameters
-    governing its operation are passed as command line arguments rather than as
-    message arguments.
+    \* Note: while this is a Kernel operation, it is not actually a method, and
+    thus is not exposed on any Kernel interface, since it cannot be invoked by
+    sending a message to the Kernel: by definition, at the time the operation is
+    initiated there is no running Kernel process to send a message to.  Instead,
+    it is the operation implied by launching the Kernel application at the
+    operating system level in the first place.  Parameters governing its
+    behavior are passed as command line arguments (or as environment variable
+    settings) rather than as message arguments.
 
 - `StopCluster()` **[C]** -- Shutdown all of a Cluster's processes in way that can be
   restarted
@@ -839,7 +845,8 @@ groups.  This grouping does not imply any deeper semantics.
         * a pathname or bundle that the Vat is to execute as its User Code
         * any additional configured initialization parameters for the Vat
           instance
-        * any special ocaps that the party launching the Vat wishes it to have
+        * endowments: any special ocaps that the party launching the Vat wishes
+          it to have
     2. Add the newly launched Vat to the Kernel's extant Vats table
 
 - `StopVat(`_`vatID`_`)` **[C]** -- Shutdown a Vat process, retaining its
@@ -988,11 +995,11 @@ concerned with:
 
 The Kernel manages its communications with these Endpoints following the rules
 of the Ken protocol, described above.  However, note that for a remote Cluster,
-connections (and related data such as sequence numbers) are scoped to the
-Channel; the Channel wraps a communications link that can come and go, but if
-the Channel itself is closed or lost and then subsequently new Channel to the
-same Cluster is opened, the message streams and the associated sequence counters
-are reset.
+connections (and related data such as message sequence numbers) are scoped to
+the Channel; the Channel wraps a communications link that can come and go, but
+if the Channel itself is closed or lost and then subsequently a new Channel to
+the same Cluster is opened, the message streams and the associated sequence
+counters are reset.
 
 In addition to the counters and queues required by Ken, for each Endpoint, the
 Kernel maintains the following data:
@@ -1114,12 +1121,12 @@ messages sent back from B to A that reference the same object.
 ### Vats
 
 A Vat is made up of the Supervisor and the User Code.  Unlike most of the other
-components, the Supervisor and the User Code are together regarded as a single
-intentional unit, the Vat.  While the User Code actually does whatever job that
-particular Vat has been put in place to do, the User Code itself is (usually)
-untrusted, since it can contain unknown code coming from anywhere. The role of
-the Supervisor is to provide a trusted intermediary between the Kernel and the
-User Code.
+components described here, the Supervisor and the User Code are together
+regarded as a single intentional unit, the Vat.  While the User Code actually
+does whatever job that particular Vat has been put in place to do, the User Code
+itself is (usually) untrusted, since it can contain unknown code potentially
+coming from anywhere. The role of the Supervisor is to provide a trusted
+intermediary between the Kernel and the User Code.
 
 Operation of a Vat involves three interfaces:
 
@@ -1129,8 +1136,8 @@ Operation of a Vat involves three interfaces:
 
 The Vat Management API is how the outside world talks to a Vat.  The Supervisor
 handles all interactions with the Kernel on behalf of its Vat. It receives
-System Messages from the Kernel via the Vat's **Vat Management API**, while it
-sends messages to the Kernel via the Kernel's **Syscall API** interface.
+System Messages from the Kernel via the Vat's Vat Management API, while it sends
+messages to the Kernel via the Kernel's Syscall API interface.
 
 The User Code Interface and Vat Services API are strictly internal to the Vat.
 
@@ -1151,7 +1158,7 @@ the Supervisor has agency, either between invocations of the User Code or during
 execution of one of the service functions in the Vat Services API.  At any given
 time either the Supervisor has agency or the User Code does, but never both.
 This is important because while Supervisor code is running it cannot be
-interfered with by concurrent execution User Code. More importantly, once the
+interfered with by concurrently executing User Code. More importantly, once the
 User Code has completed processing an event the Supervisor can be assured that
 no additional User Code will run until such a time as the Supervisor chooses to
 allow it.
@@ -1175,21 +1182,22 @@ distinct group of methods.
       instance
     * any special ocaps that the party launching the Vat wishes it to have
 
-    \* Note: this is not actually a method, since it cannot be invoked by
-    sending a message to the Vat: by definition, at the time it is initiated
-    there is no Vat to send a message to.  Instead it is the operation implied
-    by launching the Supervisor application at the operating system level.
-    Parameters governing its operation are passed as command line arguments
-    rather than as message arguments.
+    \* Note: while this operation is described as part of the Vat Management
+    API, it is not actually a method (and thus not part of the literal API as
+    such), since it cannot be invoked by sending a message to the Vat: by
+    definition, at the time the operation is initiated there is no Vat to send a
+    message to.  Instead it is the operation implied by launching the Supervisor
+    application at the operating system level.  Parameters governing its
+    operation are passed as command line arguments rather than as message
+    arguments.
 
-- `DeliverObjectMessage(`_`targetRef`_`, `_`message`_`)` -- Deliver an Object
-  Message to this Vat
+- `DeliverObjectMessage(`_`message`_`)` -- Deliver an Object Message to this Vat
 - `NotifyPromiseSettlements([[`_`promiseRef`_`, `_`value`_`], ...])` -- Deliver
   a batch of promise resolutions/rejections to this Vat
 - `StopVat()` -- Shutdown this Vat's process, retaining its persistent state
 - `TerminateVat()` -- Shutdown this Vat's process and discard its persistent state
-- `DumpVatInfo()` -- Provide an info record about this Vat, including its
-  persistent state
+- `DumpVatInfo()` -- Provide an information record about this Vat, including its
+  persistent state, suitable for use in debugging
 
 #### Supervisor to User Code Methods: User Code Interface
 
@@ -1208,13 +1216,13 @@ distinct group of methods.
   a promise contained within the User Code's state, possibly triggering
   execution of `then` handlers registered on that promise
 
-    \* Note: the `Invoke` and `Settle` are not actually methods exposed on the
-    User Code Interface per se.  Instead, they represent the actual direct
-    method invocation, or promise resolution/rejection on the relevant targets.
-    This is possible because the Supervisor and the User Code execute in the
-    same address space.  Externally initiated invocations or settlements are
-    only possible for targets that have previously been exported by the User
-    Code by earlier outbound messages or promise settlements.
+    \* Note: `Invoke` and `Settle` are not actually methods exposed on the User
+    Code Interface per se.  Instead, they represent the actual direct method
+    invocation, or promise resolution/rejection on the relevant targets.  This
+    is possible because the Supervisor and the User Code execute in the same
+    address space.  Externally initiated invocations or settlements are only
+    possible for targets that have previously been exported by the User Code by
+    earlier outbound messages or promise settlements.
 
 #### User Code to Supervisor Methods: Vat Services API
 
@@ -1233,7 +1241,6 @@ distinct group of methods.
     executed by the Supervisor or added to the completion record that will be
     relayed to the Kernel via the Kernel's `ReceiveCrankCompletion` method as
     part of executing the ken protocol on the Vat's behalf.
-
 
 ### Console
 
@@ -1269,7 +1276,7 @@ The Console Daemon nominally presents two interfaces, but really only one:
 
 The Console Services Interface is essentially a tamed version of the Kernel
 Management API, exposing those Kernel methods that are suitable for direct
-manipulation by a user in form adapted to such use.
+manipulation by a user in a form adapted to such use.
 
 The Kernel to Console Daemon interface isn't really an interface in the sense of
 all the other interfaces we're defining here. There are no actual methods, as
@@ -1277,7 +1284,9 @@ all information that flows from the Kernel to the Console does so in the context
 of responses to Kernel Management API methods rather than the Kernel initiating
 an operation itself -- in principle the Kernel should be able run on its own for
 extended periods of time without any Console attached, so it only speaks to the
-Console when the Console speaks to it.
+Console when the Console speaks to it.  However, as we transition to an actual
+implementation, the content of these method call responses will need to be
+worked out in detail and should be documented here.
 
 #### Console UI to Console Daemon Methods: Console Services Interface
 
@@ -1317,7 +1326,7 @@ user-provided Petnames and Krefs.
 
 get straight on import/export drop/retire logic
 
-Channel and inter-Cluster connection logic
+Channel and inter-Cluster connection logic and OCap URL design
 
 handling promises and eventual send
 
