@@ -185,16 +185,8 @@ for).  The Kernel is responsible for:
 - translating inbound and outbound object references (contained in messages)
   between Vat-relative and global forms
 
-- Possibly: holding and managing the received message queues for any unsettled
-  promises for which one of its Vats is the decider (***OPEN DESIGN QUESTION**:
-  should responsibility for queueing messages to an unsettled promise be vested
-  in the Kernel or in the deciding Vat? As a piece of Vat-associated state,
-  there's obvious sense in having the Vat do it, but to the extent that promises
-  can (and possibly often will) resolve to objects external to the deciding Vat,
-  it might make sense to decouple this component of promise state from the Vat
-  itself, in order to enable more efficient message forwarding, to limit certain
-  kinds of potential Vat misbehavior, and ultimately to support automatic
-  shortening of promise chains.*)
+- holding and managing the received message queues for any unsettled
+  promises for which one of its Vats is the decider
 
 A Cluster will be hosted either by a browser extension (where the primary UX
 will be presented in the browser itself via the web interface) or by a
@@ -330,23 +322,23 @@ possible forms an Object Reference may take depending on context:
 - A **VREF** (short for "vat reference") designates an Object within the scope
   of the Objects known to a particular Vat.  It is used across the Kernel/Vat
   boundary in the marshaling of messages delivered into or sent by that Vat.  A
-  Vref is generated and assigned by the Kernel when importing an Object
+  VRef is generated and assigned by the Kernel when importing an Object
   Reference into a Vat for the first time and by the Vat when exporting an
   Object Reference from it for the first time.
 
 - A **KREF** (short for "kernel reference") designates an Object within the
   scope of the Kernel itself.  It is used in the translation of References
-  between one Vat and another.  A Kref is generated and assigned by the Kernel
+  between one Vat and another.  A KRef is generated and assigned by the Kernel
   whenever an Object reference is imported into or exported from a Vat for the
-  first time.  Krefs are strictly internal to the Kernel implementation.  (Note:
-  the differentiation between Vrefs and Krefs is important because it enables
+  first time.  KRefs are strictly internal to the Kernel implementation.  (Note:
+  the differentiation between VRefs and KRefs is important because it enables
   the Kernel to maintain 2N Reference mapping tables for N Vats rather than
   having to potentially maintain N<sup>2</sup> mapping tables.)
 
 - An **RREF** (short for "remote reference") designates an object within the
   scope of an established point-to-point communications Channel between two
-  Clusters (more on Channels below). An Rref does not survive the Channel it is
-  associated with. An Rref is generated when the Kernel for one Cluster exports
+  Clusters (more on Channels below). An RRef does not survive the Channel it is
+  associated with. An RRef is generated when the Kernel for one Cluster exports
   an Object Reference into the Channel connecting it to another Cluster's
   Kernel.
 
@@ -358,13 +350,13 @@ possible forms an Object Reference may take depending on context:
   that is independent of whether the Cluster containing the Object is currently
   available or not and independent of the Channel used to establish
   connectivity. It cannot be used to address messages directly, but can be used
-  to establish connectivity and ultimately obtain an Rref which _does_ permit
+  to establish connectivity and ultimately obtain an RRef which _does_ permit
   messaging.
 
 - A **PETNAME** is a human readable, human meaningful, user assigned label that
   designates an Object within the scope of a given Cluster's Console.
   Internally, the Console maintains a table mapping these labels to
-  Krefs. Petnames may manifest as textual names, such as a user might type or
+  KRefs. Petnames may manifest as textual names, such as a user might type or
   paste into a text input box on a web form, or draggable labels (with
   distinguishing text, icons, or both) that can be manipulated as part of an
   interactive Console GUI, or they might take some other form depending on the
@@ -378,14 +370,14 @@ possible forms an Object Reference may take depending on context:
 
 In addition, this writeup will at times use **EREF** (short for "endpoint
 reference") as a generic term in contexts where we might be talking about either
-a Vref or an Rref, since it will be less cumbersome than repeating the phrase
-"Vref or Rref as appropriate" over and over again.
+a VRef or an RRef, since it will be less cumbersome than repeating the phrase
+"VRef or RRef as appropriate" over and over again.
 
 ## Inter-Cluster Communication and Ocap URLs
 
 A **CHANNEL** is a communications connection between two Clusters that provides
 a context for message traffic between them.  In particular, it establishes a
-scope for the interpretation of shared Rrefs.  A Channel is a sturdy version of
+scope for the interpretation of shared RRefs.  A Channel is a sturdy version of
 a TCP-like session connection.  It may, in fact, be transported over an ordinary
 TCP (actually, more likely TLS) connection, but it can survive loss and
 reestablishment of the underlying transport session, as well as termination and
@@ -536,8 +528,8 @@ separately from listing which interfaces those methods are exposed on.
 One operation that is needed in various places is message translation, wherein a
 marshaled Object Message is converted from the form needed in one frame of
 reference to that needed in another.  For example, transferring a message from
-the Kernel to some Vat requires converting all the Krefs it contains to that
-Vat's corresponding Vrefs.  While this minimally includes simply mapping the
+the Kernel to some Vat requires converting all the KRefs it contains to that
+Vat's corresponding VRefs.  While this minimally includes simply mapping the
 various Object Reference strings through a table, importing an the Object into
 some context where it was previously unknown may also require generating a new
 Reference identifier for it in the receiving context.
@@ -591,50 +583,50 @@ functionality that might enable us to simplify the scheme.  These patterns have
 had a lot of operational shakedown and are known to be robust, so there's no
 need to reinvent the wheel here.
 
-#### Kernel Object References (Krefs)
+#### Kernel References (KRefs)
 
 Object references in the Kernel distinguish between regular objects from
-promises, since the latter require special handling. The pattern for Krefs will
-be `k`_`TN`_ where `k` indicates this is a Kref, _T_ is either `o` or `p` to
+promises, since the latter require special handling. The pattern for KRefs will
+be `k`_`TN`_ where `k` indicates this is a KRef, _T_ is either `o` or `p` to
 indicate whether the referenced this is an object or a promise, and _N_ is an
 ordinal integer assigned by the kernel from a counter.  Thus, for example,
 `ko47` is Kernel object number 47, while `kp3` is Kernel promise number 3.
 
 A single counter would suffice for both, so that the value of _N_ would be
 sufficient to uniquely specify the thing referenced.  However, by maintaining
-separate counters for promises and objects we halve the speed that Kref size
+separate counters for promises and objects we halve the speed that KRef size
 grows.  Note also that the `k` is technically redundant, but has historically
-proven extremely helpful in debugging to distinguish Krefs from other kinds of
+proven extremely helpful in debugging to distinguish KRefs from other kinds of
 References appearing in log output and debug messages. (In this sense the `p`
 and `o` are also redundant, but eliminating them would require a table lookup
 any time we needed to know what something was, and since that will happen a lot
 it's more convenient to have it in the reference string directly.  Also, it too
 is helpful in debugging.)
 
-#### Vat Object References (Vrefs)
+#### Vat References (VRefs)
 
-Vrefs are used for communicating across the Kernel/Vat boundary, so they need to
-be intelligible to both sides.  Unlike Krefs, Vrefs can be generated on either
+VRefs are used for communicating across the Kernel/Vat boundary, so they need to
+be intelligible to both sides.  Unlike KRefs, VRefs can be generated on either
 side of this boundary.  Vats generate them when exporting objects from the Vat
 to the Kernel, while the Kernel generates them when importing from the Kernel to
-the Vat. As with Krefs, these can be generated using counters, but we need a
+the Vat. As with KRefs, these can be generated using counters, but we need a
 separate counter for each side and we need to be able to distinguish which is
 which.  This leads to a slightly more complex scheme: `vTSN`, where `v`
-indicates this is a Vref, _T_ is either `o` or `p` to indicate whether the
+indicates this is a VRef, _T_ is either `o` or `p` to indicate whether the
 reference is to an object or a promise, _S_ is either `+` or `-` to indicate
 which party generated the identifier: `+` from the Vat and `-` from the Kernel,
 and _N_ is an ordinal indicating which specific thing it is.  Thus, for example,
 `vp+12` is the 12th promise reference generated by the Vat, while `vo-63` is the
 63rd object reference generated by the Kernel (for that Vat).  Similar to the
-story with Krefs, in some sense the `v`, `o`, and `p` are redundant, but
+story with KRefs, in some sense the `v`, `o`, and `p` are redundant, but
 regardless of that they're overwhelmingly helpful in practice.
 
-#### Remote Object References (Rrefs)
+#### Remote References (RRefs)
 
-Rrefs are used for communicating between Clusters over a Channel.  Like Vrefs,
+RRefs are used for communicating between Clusters over a Channel.  Like VRefs,
 references can be generated at either end, requiring support for separate
 allocation counters on each side.  This leads to a scheme of the form `rTSN`,
-which is parallel to the pattern used for Vrefs except that we prefix the
+which is parallel to the pattern used for VRefs except that we prefix the
 References with an `r` instead of a `v`.  However, unlike the Vat/Kernel
 relationship, the relationship between the two ends of a Channel is symmetric,
 so there's no a priori basis for assigning the `+` to side A and the `-` to side
@@ -646,7 +638,7 @@ then follow the principle that each side is very polite and will always encode
 any messages it sends using the form understood by its counterpart.  This is
 accomplished via asymmetry in the `erefToKref` and `krefToEref` tables, where
 each `+` in a key in the `erefToKref` table is matched by a `-` in the
-corresponding value in the `krefToEref` table, and vice versa (whereas for Vrefs
+corresponding value in the `krefToEref` table, and vice versa (whereas for VRefs
 the `erefToKref` and `krefToEref` tables implement a pure bidirectional
 mapping).  Thus when side A sends `ro+47` to side B, it is understood to refer
 to object #47 existing on side B, which will then be referred to as `ro-47` in any
@@ -1017,9 +1009,9 @@ groups.  This grouping does not imply any deeper semantics.
     Note: While the signature of each of these methods is the same regardless of
     which interface it appears on, Object References (which are simply strings)
     contained within arguments are interpreted in the context of that interface:
-        - **C** (Kernel Management API): Krefs
-        - **V, O** (Syscall API): Vrefs
-        - **R** (Remote API): Rrefs
+        - **C** (Kernel Management API): KRefs
+        - **V, O** (Syscall API): VRefs
+        - **R** (Remote API): RRefs
         - **I** (Internal): inherited from whoever called it
 
 ##### Debugging and Development
@@ -1083,7 +1075,7 @@ Initially, `erefToKref` and `krefToEref` are empty.
 
 In addition, the Kernel maintains a single global table that is independent of Endpoint:
 
-- `krefToEndpoint` -- A table mapping each Kref to the Remote Endpoint from
+- `krefToEndpoint` -- A table mapping each KRef to the Remote Endpoint from
   which the Object Reference it denotes was imported
 
 The logic of message routing follows that of Ken generally, with a few important
@@ -1097,7 +1089,7 @@ wrinkles:
       there is no mapping table entry for `r` then:
        - If `r` is `msg.target`, raise an _UnknownMessageTarget_ error
        - Otherwise add a new export from `ep` to the Kernel:
-           1. Generate a new Kref `k`
+           1. Generate a new KRef `k`
            2. Add a new entry `krefToEndpoint[k] = ep`
            3. Add a new entry `ep.erefToKref[r] = k`
    3. Push the translated message `kmsg` onto `krefToEndpoint[kmsg.target].sendQueue`
@@ -1111,12 +1103,57 @@ wrinkles:
       there is no mapping table entry for `r` then:
        - If `r` is `kmsg.target`, raise an _InternalConsistencyFailure_ error
        - Otherwise add a new import from the Kernel to `ep`:
-           1. Generate a new Eref `e`
+           1. Generate a new ERef `e`
            2. Add a new entry `ep.krefToEref[r] = e`
    3. Add `msg` to `ep.SentMsgs` and transmit according to normal Ken rules
 
 The difference, in summary, is that the Object References embedded in Object
 Messages undergo namespace translation appropriate for the Remote Endpoint.
+
+#### Promises and Eventual Send
+
+Promises were originally invented to enable messages to be sent to the result of
+an operation before that result has been determined, which allows for looser
+coupling of asynchronous processes.  With suitable pipelining support, this can
+enable substantial speedup of distributed systems (by a factor of 100 to 10,000
+as measured in some use cases) by reducing or eliminating delays due to network
+round trip latency. However, since messaging as such is not (yet) part of the
+JavaScript specification, when promises were added to the language in 2015,
+their design incorporated no direct support for this fundamental motivating use
+case.  Endo implements mechanisms for eventual send and handled promises, which
+work hand in hand to allow us to realize this missing functionality.  (Those of
+us who were involved in developing these building blocks are working to get them
+added to the language officially, but the TC39 process moves slowly, especially
+when, as here, the abstractions being proposed are unfamiliar to many members of
+the committee.)
+
+The eventual send operator, `E`, wraps a JavaScript object reference in a proxy
+that will transform a function application into an asynchronous message send.
+For example `E(foo).fargulate(47, 'whacka-whacka')` will send the `fargulate`
+message to the object designated by `foo` with `47` and `'whacka-whacka'` as the
+parameters. If the target of the message send is a regular JavaScript object,
+the effect will be an asynchronous function application.  If the target is a
+JavaScript promise, the message will be captured in a `then` closure, to be
+transformed into message send to the resolution of the promise (which in turn
+will recursively be handled as a function application or further message send
+depending on whether _that_ result was an object or a promise).
+
+All of the above works within the context of a single JavaScript process'
+address space.  However, if the target of a message send is a Reference to a
+promise in another Vat, then further machinery is required.  The handled promise
+class wraps a promise in a proxy-like abstraction that allows one to register a
+handler that can take arbitrary action when the promise is resolved or rejected
+or when a method is invoked on it.  In particular, when a message is sent to an
+unresolved promise, instead of being delivered to a target object (which it
+can't be because that object is not yet determined), it is added to a queue of
+messages directed toward that promise. When the promise is resolved, the
+contents of this queue are delivered (in order) to the object that the promise
+resolved to.  This requires us to hold this queue somewhere. Since messages sent
+from a Vat get serialized and passed to the Kernel, it makes sense for the
+Kernel to be the one who does the holding. Since the messages will be in their
+serialized form, they can be stored in persistent storage, enabling them to
+continue to exist (and eventually be delivered) even if the Vat that sent them
+exits.
 
 ### Vats
 
@@ -1167,7 +1204,7 @@ Unlike the Kernel's interfaces, the sets of methods exposed on the three Vat
 interfaces are disjoint.  In other words, each interface presents a unique and
 distinct group of methods.
 
-#### Kernel to Supervisor Methods: Vat Management API
+#### Kernel to Supervisor: Vat Management API
 
 - `LaunchVat(`_`isFirstTime`_`, `_`storage`_`, `_`bundleSpec`_`, `_`config`_`,
   `_`endowments`_`)`* -- Start an instance of the Supervisor application,
@@ -1199,7 +1236,7 @@ distinct group of methods.
 - `DumpVatInfo()` -- Provide an information record about this Vat, including its
   persistent state, suitable for use in debugging
 
-#### Supervisor to User Code Methods: User Code Interface
+#### Supervisor to User Code: User Code Interface
 
 - `Init(`_`startMode`_`, `_`syscall`_`, `_`configParameters`_`)` -- Initialize
   the User Code.  The actual initialization that will be done is specific to
@@ -1224,7 +1261,7 @@ distinct group of methods.
     possible for targets that have previously been exported by the User Code by
     earlier outbound messages or promise settlements.
 
-#### User Code to Supervisor Methods: Vat Services API
+#### User Code to Supervisor: Vat Services API
 
 - `SendObjectMessage(`_`target`_`, `_`args`_`)` -- Send an Object Message to
   some target external to the Vat
@@ -1288,7 +1325,7 @@ Console when the Console speaks to it.  However, as we transition to an actual
 implementation, the content of these method call responses will need to be
 worked out in detail and should be documented here.
 
-#### Console UI to Console Daemon Methods: Console Services Interface
+#### Console Services Interface
 
 Essentially all of the methods described above for the Kernel that are tagged
 with **C** are replicated on the Console Services Interface.  The key difference
@@ -1311,7 +1348,7 @@ memory.
 
 The remaining methods that are unique to the Console Services Interface are
 concerned with managing the Console's Petname table, which maps between
-user-provided Petnames and Krefs.
+user-provided Petnames and KRefs.
 
 - `NameObject` -- Assign a Petname (and optionally description) to an Object.
   Note that a given Object can have more than one Petname.
@@ -1328,8 +1365,6 @@ get straight on import/export drop/retire logic
 
 Channel and inter-Cluster connection logic and OCap URL design
 
-handling promises and eventual send
-
 persistent storage services for kernel and vat
 
-three party handoff - priority? necessary? threat or menace?
+three party handoff - priority? necessity? threat or menace?
