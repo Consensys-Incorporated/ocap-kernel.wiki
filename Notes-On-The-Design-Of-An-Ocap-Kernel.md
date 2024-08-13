@@ -1317,10 +1317,6 @@ user-provided Petnames and Krefs.
 
 get straight on import/export drop/retire logic
 
-ken protocol - what and how
-
-object reference representation details
-
 Channel and inter-Cluster connection logic
 
 handling promises and eventual send
