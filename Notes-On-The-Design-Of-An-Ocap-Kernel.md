@@ -1153,6 +1153,84 @@ serialized form, they can be stored in persistent storage, enabling them to
 continue to exist (and eventually be delivered) even if the Vat that sent them
 exits.
 
+#### Object Reference Import, Export, and Garbage Collection
+
+As discussed above, when an Object Reference is delivered to a Vat in a message
+for the first time, the Vat is said to _import_ that Reference.  Similarly, when
+a Vat transmits an Object Reference in a message for the first time, the Vat is
+said to _export_ that Reference.  (Note: In a possibly quixotic effort to short
+circuit some potential confusion, I'd like to highlight that these uses of the
+words "import" and "export" are distinct from the parallel use of the very same
+words in discussions of the JavaScript module system with its `import` and
+`export` keywords. If we had it to do all over again ... etc.)
+
+Reference imports and exports are important in the context of garbage
+collection.
+
+From the exporting Vat's point of view, the fact that a Reference has been
+exported means that some entity external to the Vat is potentially pointing to
+the referenced Object.  The export therefor anchors the Object in memory and
+prevents it from being garbage collected even if there are no pointers to the
+Object within the User Code's memory (in practice this is realized by having
+the Supervisor maintain a reference to the Object in a Map).
+
+When a Reference is imported into a Vat, the importing Vat is treated as if it
+were pointing to the Object just as if some other Object in the exporting Vat
+were doing so.  The Kernel is responsible for keeping track of which other Vats
+the reference has been imported into.  When an imported object becomes
+unreferenced inside the importing Vat, as part of garbage collection the Vat
+signals to the Kernel (via a `dropImports` message to the Kernel's syscall
+interface) that it has dropped the Reference. When the Kernel notices that the
+number of referencing Vats has fallen to zero, it in turn signals the original
+exporting Vat (via a `dropExports` message to the Supervisor), at which point
+the Vat is free to garbage collect the Object if it continues to be unreferenced
+within the Vat.  The exact same logic applies to References transmitted between
+Clusters, where Channels play the role of exporting or importing Vats.
+
+Unfortunately, there are a couple of additional subtleties that further
+complicate this picture.
+
+The first subtlety is that we've been speaking loosely about a Vat referencing
+an imported Object, as if "referencing" was a singular kind of thing. However,
+there are actually two different senses of "reference" that both need to be
+accounted for.  An Object is said to be _reachable_ if it is possible to send a
+message to it or to store a reference to it in a property of some other object;
+this is the conventional sense in which we think of object references in the
+context of garbage collection.  An Object is said to be _recognizable_ if a
+Reference to it has been used as a key in a weak collection of some kind (e.g.,
+a WeakMap or WeakSet). If an Object is recognizable but not reachable, it means
+that the Vat has no hold on the Object (i.e., the recognizing Vat is not
+preventing the exporting Vat from garbage collecting the Object) but
+nevertheless, if a future message was to reintroduce the Reference to it into
+the importing Vat, the Reference should continue to be usable as a key into the
+aforementioned weak collection, meaning (1) the collection needs to retain the
+key (along with whatever value the key indexes) despite the fact that the key
+itself is nominally unreferenced and by the normal rules of weak collections
+should be garbage collectible, and (2) in order for this to work, the Kernel
+needs to reintroduce the Reference using the same Vref.
+
+Operations on the Kernel Syscall API and Vat Management API use the term `drop`
+in the names of messages used to communicate the loss of reachability, and the
+term `release` in the names of messages used to communicate the loss of
+recognizability.
+
+The second subtlety is that none of the logic described above really accounts
+for the additional machinery needed to properly garbage collect circular chains
+of reference that cross Vat boundaries. In practice, this requires significant
+additional bookkeeping for relatively little practical benefit.  Operational
+experience has shown cyclic garbage to be relatively rare in practice,
+especially if a modest amount of care is taken to avoid it.  It does remain a
+potential denial-of-service vulnerability, since without a cyclic GC solution it
+is possible for collaborating entities to construct uncollectable cycles on
+purpose. We discount this security concern somewhat because such malicious
+entities can easily overwhelm memory in other ways if costs are not imposed on
+them for doing so, and any such costs that _are_ imposed should address cyclic
+garbage as well. Nevertheless, it remains possible to wind up with a
+unreferenced distributed cycle by mistake, and thus a potentially expensive
+storage leak, even when people are deliberately trying not to.  This raises the
+***OPEN DESIGN QUESTION**: what priority should this problem have and how much
+do we care to invest in dealing with it?*
+
 ### Vats
 
 A Vat is made up of the Supervisor and the User Code.  Unlike most of the other
@@ -1364,8 +1442,6 @@ user-provided Petnames and KRefs.
   optionally the descriptions that go with them)
 
 ## [WIP todo notes]
-
-get straight on import/export drop/retire logic
 
 Channel and inter-Cluster connection logic and OCap URL design
 
