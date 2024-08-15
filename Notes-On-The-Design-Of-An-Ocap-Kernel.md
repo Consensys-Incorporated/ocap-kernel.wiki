@@ -997,14 +997,12 @@ groups.  This grouping does not imply any deeper semantics.
   Accept the results from a Vat of processing an Object Message or promise
   settlement, consisting of: result status, Object Message sends, and promise
   settlements
-- `DropImports([`_`refs`_`])` **[V, R, I]** -- Note that a Vat will no longer
-  Reference some Object
-- `RetireImports([`_`refs`_`])` **[V, R, I]** -- Note that a Vat will no longer
-  recognize some Object
-- `DropExports([`_`refs`_`])` **[V, R, I]** -- Note that a Vat no longer
-  contains some Object
-- `RetireExports([`_`refs`_`])` **[V, R, I]** -- Note that a Vat may no longer
-  Reference some Object
+- `DropImports([`_`refs`_`])` **[V, R, I]** -- Note that the invoker can no
+  longer reach the given Objects
+- `RetireImports([`_`refs`_`])` **[V, R, I]** -- Note that the invoker can no
+  longer recognize the given Objects
+- `RetireExports([`_`refs`_`])` **[V, R, I]** -- Note that the invoker no longer
+  has the given Objects
 
     Note: While the signature of each of these methods is the same regardless of
     which interface it appears on, Object References (which are simply strings)
@@ -1231,6 +1229,12 @@ distinct group of methods.
 - `DeliverObjectMessage(`_`message`_`)` -- Deliver an Object Message to this Vat
 - `NotifyPromiseSettlements([[`_`promiseRef`_`, `_`value`_`], ...])` -- Deliver
   a batch of promise resolutions/rejections to this Vat
+- `DropExports([`_`refs`_`])` -- Note that the world outside this Vat can no
+  longer reach the given Objects
+- `RetireExports([`_`refs`_`])` -- Note that the world outside this Vat can no
+  longer recognize the given Objects
+- `RetireImports([`_`refs`_`])` -- Note that the world outside this Vat can no
+  longer present the given Objects for recognition
 - `StopVat()` -- Shutdown this Vat's process, retaining its persistent state
 - `TerminateVat()` -- Shutdown this Vat's process and discard its persistent state
 - `DumpVatInfo()` -- Provide an information record about this Vat, including its
