@@ -400,15 +400,18 @@ IP address assignment, firewalls, proxies, and all the other myriad ways that
 the IT organizations of the world have gummed up the proper functioning of
 TCP/IP networks over the years.  Unless and until proven otherwise, I'm going to
 assume we can use one of the several pre-existing solutions to this problem that
-clever people have devised rather than trying to invent our own workaround.
-However, we do need to acknowledge that whatever solution we adopt will most
-likely end up as a key part of our network stack, since it will almost certainly
-need to be baked into our design at a fairly fundamental level.  Consequently,
-for the time being I'm just going to treat this as a solved problem, making the
-naive but useful presumption that one computer can make a connection to another
-at will, while handwaving away all the complications.
+clever people have devised rather, than trying to invent our own workaround.  (A
+couple of plausible candidates that various folks have pointed out are
+[libp2p](https://docs.libp2p.io/concepts/introduction/overview/) and
+[p2panda](https://p2panda.org/); no doubt there are others as well).  However, we do
+need to acknowledge that whatever solution we adopt will most likely end up as a
+key part of our network stack, since it will almost certainly need to be baked
+into our design at a fairly fundamental level.  Consequently, for the time being
+I'm just going to treat this as a solved problem, making the naive but useful
+presumption that one computer can make a connection to another at will, while
+handwaving away all the complications.
 
-An Ocap URL contains several distinct pieces of information:
+An Ocap URL needs to contain several distinct pieces of information:
 
 - Network addressing information that indicates how to contact the Cluster that
   contains the object it designates.
@@ -423,11 +426,44 @@ An Ocap URL contains several distinct pieces of information:
   vend a new, unique Ocap URL each time an Object Reference is externalized from
   its containing Cluster.
 
-Verifying that a connection has been made to the proper endpoint as part of
-setting up a secure communications pathway is a job traditionally performed by
-TLS.  However, in order to authenticate that a communications counterparty is
-the one expected, in normal operation TLS leverages DNS: when connecting to a
-server via TLS, the server provides a cryptographic certificate attesting to the
+There are a few different existing variations of Ocap URLs that we can point to,
+but all the ones I'm aware of share a common ancestry and a similar form.  For
+example, the E version goes like this:
+
+   `cap://`_`searchpath`_`/`_`vatID`_`/`_`objectID`_
+
+where
+
+- _`searchpath`_ is a semicolon-separated list of network addresses to contact
+  to attempt to locate the appropriate Vat (a network address, in this context,
+  following the familiar _`host`_`:`_`port`_ convention)
+
+- _`vatID`_ identifies the Vat in the form of a base-64 encoded public key
+  fingerprint
+
+- _`objectID`_ identifies the object within the Vat in the form of a base-64
+  encoded Swiss number
+
+The URL scheme tag varies somewhat in the wild.  E originally used `cap` (which
+was at one point registered with IANA for this purpose, though this registration
+seems to have lapsed). Newer versions of the CapTP protocol specification use
+`captp`, while the OCapN initiative appears to use `ocapn`. There are, of
+course, numerous design variations to consider. For example, one relatively
+trivial question is whether to encode things like key fingerprints or Swiss
+numbers in base-64 or hex.  Another choice might be to represent the object ID
+as a simple integer that is salted and then encrypted with the host Vat's
+private key, frustrating some attacks that attempt to compare object IDs out of
+band and possibly also simplifying the internal lookup table that the host must
+maintain.  (Note also that all the extant schemes I've looked at assume
+Vat-to-Vat connectivity, whereas we'll be connecting Clusters, but I don't think
+this difference will have a substantive impact on our fundamental design.)
+
+Identifying a Vat using the its public key fingerprint is a way to verify that a
+connection has been made to the proper endpoint as part of setting up a secure
+communications pathway.  This is one of the jobs traditionally performed by TLS.
+However, in order to authenticate that a communications counterparty is the one
+expected, in normal operation TLS leverages DNS: when connecting to a server via
+TLS, the server provides a cryptographic certificate attesting to the
 association between the DNS name of the server and the public key used in the
 TLS handshake to generate the session key.  This certificate is signed by a
 certificate authority (CA) whose validity is verified either by another
@@ -471,22 +507,27 @@ combined with automation, our typical use cases do not generally require
 exposing representations of Object References to humans.  YURLs *do* lend
 themselves very well to being handled via automation in such a fashion, which
 will allow us to have much better decentralization, avoid a large swath of
-potential security vulnerabilities, and bypass a lot of complicated, difficult to
-understand, and error prone administrative procedures (the latter being
+potential security vulnerabilities, and bypass a lot of complicated, difficult
+to understand, and error prone administrative procedures (the latter being
 particularly important if we want this to be used by ordinary users in their
-browsers rather than just by professional IT people).
+browsers rather than just by professional IT people).  Note that one of the main
+things that distinguishes YURL approach from the `cap` URL scheme and its
+variants is that while both make use of a public key fingerprint embedded in the
+URL, YURLs leverage the preexisting authentication machinery of TLS, while `cap`
+URLs require the implementor to perform the Vat authentication themselves.  On
+the other hand the the `cap` scheme is a bit more flexible in its support for an
+explicit search path, though the value of this is perhaps questionable.
 
-(***OPEN DESIGN QUESTION**: should we have a distinct Ocap URL scheme such as
-`ocap` for these URLs or are we better off sticking to some convention for
-using, say, `https`?  Related: should we look into the `cap` URL scheme that
-Mark Miller registered years ago for E?*)
-
-(***OPEN DESIGN QUESTION**: should the host address in an Ocap URL be regarded
-as the actual site to contact to reach the Object in question or should it be
-regarded as a hint as to where one might look, with the URL providing entry into
-a directory service if it doesn't reach the Object directly?  In some of the
-work with E we referred to this as a "redirectory", drawing analogy to a web
-server that might serve up a page or might serve up an HTTP redirect.*)
+(***OPEN DESIGN QUESTIONS** given some of the above described variations and
+tradeoffs: (1) should we simply adopt one of the existing URL schemes or are we
+better off designing our own? In particular, might it be better to stick to some
+convention for using, say, `https` rather than using a specialized URL scheme?
+(2) Should the host address in an Ocap URL be regarded as the actual site to
+contact to reach the Object in question or should it be regarded as a hint as to
+where one might look, with the URL providing entry into a directory service if
+it doesn't reach the Object directly?  In some of the work with E we referred to
+this as a "redirectory", drawing analogy to a web server that might serve up a
+page or might serve up an HTTP redirect.*)
 
 ## Theory of Operation
 
@@ -1442,8 +1483,6 @@ user-provided Petnames and KRefs.
   optionally the descriptions that go with them)
 
 ## [WIP todo notes]
-
-Channel and inter-Cluster connection logic and OCap URL design
 
 persistent storage services for kernel and vat
 
