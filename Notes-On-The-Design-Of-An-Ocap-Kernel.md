@@ -1482,8 +1482,134 @@ user-provided Petnames and KRefs.
 - `ListPetnames` -- Return a list of the currently extant Petnames (and
   optionally the descriptions that go with them)
 
-## [WIP todo notes]
+### Persistence
 
-persistent storage services for kernel and vat
+The available options for persistent storage pose substantial design constraints
+on the architecture described here. If our scope was limited to environments
+such as Node, I'd simply pick SQLite as the underlying storage medium and then
+feel free to specify the details of the persistence subsystem entirely on the
+basis of our functional requirements.  However, while we do anticipate running
+inside Node, our principal deployment environment is the browser, which limits
+us considerably.  Each of the persistent storage options available inside the
+browser environment is unsatisfying in annoying ways, even given that the
+options available to browser extensions are more expansive than those afforded
+to regular web pages.
+
+In particular, since we expect Vats to be handling valuable and delicate things
+like financial transactions, we'd very much like our persistent storage to have
+ACID properties, which for the most part the available storage options do not
+innately provide.  While it is reasonably straightforward to achieve consistency
+and isolation with careful programming and a suitable data architecture,
+atomicity and durability remain problematic.
+
+After eliminating obviously unsuitable persistence mechanisms such as cookies,
+we have three options:
+
+1 `browser.storage.local` - This is a variant of the `localStorage` API that is
+provided for use by extensions. It differs from `localStorage` in being
+asynchronous, able to natively store values of a variety of JavaScript types
+rather than just strings, and somewhat less subject to capricious erasure of
+stored data due to disk space pressure or weird timeouts.  Notably, this is the
+storage option used by the current version of MetaMask Snaps.  It is a key-value
+store with semantics similar to a JavaScript `Map`. While its version of the
+`set` operation supports writes to multiple keys in a single call, nowhere in
+the available documentation have I been able to find any indication whether
+these are written atomically or not (my suspicion is that they're _not_ atomic,
+since, if they were, I would expect it to be the kind of thing that would be
+advertised as a feature). Nor is there any indication as to whether one can
+assume that data is safely written to disk at the point that a write operation's
+result promise resolves.  Since this interface has no concept of a database
+transaction as such, in the (highly speculative) event that a multiple-key `set`
+_does_ execute atomically, we'd be forced to arrange things so that all the data
+updates produced in a crank can be structured to be written together. While this
+would not be a blocker, it would probably be a major annoyance.  Bottom line:
+asynchronicity is not helpful for our use case, atomicity is likely a problem,
+and durability is uncertain.
+
+2 `indexedDB` - This is the officially blessed web standard for web applications
+requiring long term or large capacity storage. It is an asynchronous NoSQL
+database. It may be more suited to our needs than `storage.local`, since it
+_does_ provide for atomic transactions. However, this feature comes with a huge
+caveat: its transaction model has a bizarre autocommit semantics that may make
+its transactions impossible for us to use effectively, since asynchronous
+non-database operations interleaved with a transaction can result in surprise
+premature commits. It appears that their transaction model exists simply to
+enable applications to perform multiple correlated data updates rather than to
+provide a generalized rollback mechanism that can be used in the event of
+arbitrary failures. Like `localStorage`, there are no documented guarantees
+about durability of writes.  Bottom line: asynchronicity that's not helpful for
+our use case, atomicity may be effectively unattainable, and durability is
+uncertain.
+
+3 OPFS - The Origin Private File System provides web applications with access to
+a `chroot`ed file system with a standard set of operations for navigating the
+directory hierarchy, manipulating directories, and reading & writing files. In
+particular, it supports synchronous file I/O with significantly higher
+performance than you get from the various other asynchronous data storage
+options. The downside is that whatever storage logic you want to have on top of
+this must be provided by you, possibly at the cost of significant engineering
+work and certainly at the cost of making the install package bigger.  However, a
+[WASM-based SQLite3
+implementation](https://www.sqlite.org/wasm/doc/trunk/index.md) is now available
+in early form and might be suitable for our use.  Bottom line: this might be the
+solution to all our persistence problems; on the other hand it might be a
+mirage.
+
+A key design decision is whether Vats' access to persistent storage should be
+implemented in the Kernel and provided to the Vats via syscalls, or whether it
+should instead by implemented directly in the Supervisor. If we go with the
+`storage.local` option, it will necessarily be a Kernel service because there is
+a single data store that belongs to the extension and the API is not available
+to workers. In the case of `indexedDB` or something like an OPFS Sqlite
+database (or maybe some other OPFS-based solution), we have a choice.
+
+Points in favor of centralizing all persistence functionality in the Kernel:
+
+- Reduced Supervisor size and thus reduced Vat memory footprint, since the
+  database access code would otherwise have to be replicated in each Vat worker.
+
+- Centralizing operations is probably better from a logging and monitoring point
+  of view, and in some cases may help with debugging (notably, puzzling out what
+  is happening when multiple Vats try to engage in some kind of coordinated
+  action).
+
+- Allows the Kernel to manage the Ken protocol on the Vats' behalf, essentially
+  letting a Cluster be treated as a monolith with respect to distributed
+  consistency and taking Kernel<->Vat messaging out of the Ken story entirely.
+  This could be short term win if we're not doing intercluster communication at
+  all to start with and therefor we could postpone all the Ken implementation
+  work.
+
+Points in favor of having Vats handle their own persistence:
+
+- Concurrently executing Vats can run more independently of the Kernel and of
+  each other. In particular, Vats would not be contending for the Kernel's
+  attention: a Vat that needs just a few storage operations won't get slowed
+  down by some other Vat that's doing a lot of storage operations.  This might
+  also be a security improvement, since it can somewhat reduce the ability of
+  Vats to use syscall timing information to sniff what other Vats might be doing
+  (though this is a minimal benefit since I'd expect us to follow the practice
+  of keeping the clock closely held).
+
+- Avoids having storage syscalls be a Kernel performance bottleneck in general.
+
+- Removes a bunch of operations from the syscall API, making the Kernel
+  implementation generally smaller and simpler.
+
+- Maintaining separate per Vat data stores is probably better for Vat isolation.
+  In particular, garbage collecting dead Vats becomes immensely simpler.
+
+- Avoids the IPC cost of a very large number of syscall roundtrips between the
+  Kernel and the Vats (Agoric's experience was that the overwhelming majority of
+  traffic between the SwingSet kernel and its vats turned out to be vat storage
+  requests).
+
+My personal inclination strongly favors the non-centralized approach, but it's
+something we should discuss.  In particular, since the centralized approach
+seems to be how Snaps works, it's worth considering whether or not changing this
+would be disruptive.
+
+
+## [WIP todo notes]
 
 three party handoff - priority? necessity? threat or menace?
