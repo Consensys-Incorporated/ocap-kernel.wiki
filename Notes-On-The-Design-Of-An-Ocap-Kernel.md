@@ -1505,7 +1505,7 @@ atomicity and durability remain problematic.
 After eliminating obviously unsuitable persistence mechanisms such as cookies,
 we have three options:
 
-1 `browser.storage.local` - This is a variant of the `localStorage` API that is
+1. `browser.storage.local` - This is a variant of the `localStorage` API that is
 provided for use by extensions. It differs from `localStorage` in being
 asynchronous, able to natively store values of a variety of JavaScript types
 rather than just strings, and somewhat less subject to capricious erasure of
@@ -1526,23 +1526,23 @@ would not be a blocker, it would probably be a major annoyance.  Bottom line:
 asynchronicity is not helpful for our use case, atomicity is likely a problem,
 and durability is uncertain.
 
-2 `indexedDB` - This is the officially blessed web standard for web applications
-requiring long term or large capacity storage. It is an asynchronous NoSQL
-database. It may be more suited to our needs than `storage.local`, since it
-_does_ provide for atomic transactions. However, this feature comes with a huge
-caveat: its transaction model has a bizarre autocommit semantics that may make
-its transactions impossible for us to use effectively, since asynchronous
-non-database operations interleaved with a transaction can result in surprise
-premature commits. It appears that their transaction model exists simply to
-enable applications to perform multiple correlated data updates rather than to
-provide a generalized rollback mechanism that can be used in the event of
-arbitrary failures. Like `localStorage`, there are no documented guarantees
-about durability of writes.  Bottom line: asynchronicity that's not helpful for
-our use case, atomicity may be effectively unattainable, and durability is
-uncertain.
+2. `indexedDB` - This is the officially blessed web standard for web
+applications requiring long term or large capacity storage. It is an
+asynchronous NoSQL database. It may be more suited to our needs than
+`storage.local`, since it _does_ provide for atomic transactions. However, this
+feature comes with a huge caveat: its transaction model has a bizarre autocommit
+semantics that may make its transactions impossible for us to use effectively,
+since asynchronous non-database operations interleaved with a transaction can
+result in surprise premature commits. It appears that their transaction model
+exists simply to enable applications to perform multiple correlated data updates
+rather than to provide a generalized rollback mechanism that can be used in the
+event of arbitrary failures. Like `localStorage`, there are no documented
+guarantees about durability of writes.  Bottom line: asynchronicity that's not
+helpful for our use case, atomicity may be effectively unattainable, and
+durability is uncertain.
 
-3 OPFS - The Origin Private File System provides web applications with access to
-a `chroot`ed file system with a standard set of operations for navigating the
+3. OPFS - The Origin Private File System provides web applications with access
+to a `chroot`ed file system with a standard set of operations for navigating the
 directory hierarchy, manipulating directories, and reading & writing files. In
 particular, it supports synchronous file I/O with significantly higher
 performance than you get from the various other asynchronous data storage
