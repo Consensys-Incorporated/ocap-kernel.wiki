@@ -28,10 +28,10 @@ resemble the latter.
 games." -- not T. S. Eliot
 
 We probably should pick a proper label for this thing we are creating.  We've
-been referring to it as "The Ocap Kernel", but I think it's more than that.
-While our team is labeled "The Ocap Kernel Team" (and I suspect the higher level
+been referring to it as "The Ocap Kernel", but I think it's more than that.  Our
+team is labeled "The Ocap Kernel Team" (and I suspect the higher level
 management discussions that lead to our being organized and tasked with doing
-this probably used this language as well), there's a distinction to be made
+this probably used this language as well), but there's a distinction to be made
 between the platform as a whole and the kernel per se.  In particular, I expect
 we are headed for some kind of kernel+vats architecture.  This suggests that
 there's almost certainly going to at least be a component that is the trusted
@@ -70,9 +70,9 @@ ALL CAPS** the first time it appears (hopefully in the context of some kind of
 definition or explanation) and thereafter follow the Germanic convention of
 Capitalizing These Words when they're used.
 
-Also, as I've been going I've been encountering unanswered design questions that
-I don't already have a strong opinion on. These are marked with **OPEN DESIGN
-QUESTION** in the text.
+Also, as I've been writing I've been encountering unanswered design questions
+that I don't already have a strong opinion on. These are marked with **OPEN
+DESIGN QUESTION** in the text.
 
 ## The Big Picture
 
@@ -117,11 +117,11 @@ namely messaging and persistence.
 Each Object resides within some **VAT**, an isolated process that can send and
 receive messages.  When a message is sent from an Object in a Vat to the world
 outside that Vat, the message may contain **OBJECT REFERENCES** that designate
-Behavioral Objects (which are typically, but by no means necessarily, contained
-within the Vat sending the message).  When a message is received by a Vat from
-the outside world, the message may contain Object References that designate
-Behavioral Objects, possibly contained by other Vats.  Such References can be
-used by code within the Vat as targets for future messages it might send.
+Behavioral Objects (which are often, but by no means always, contained within
+the Vat sending the message).  When a message is received by a Vat from the
+outside world, the message may contain Object References that designate
+Behavioral Objects, quite often ones contained by other Vats.  Such References
+can be used by code within the Vat as targets for future messages it might send.
 
 Broadly speaking, a Vat consists of two parts: a **SUPERVISOR** and **USER CODE**.
 
@@ -137,16 +137,17 @@ responsible for:
   to the outside world (specifically, transmitting them via the Kernel; more on
   this shortly).
 
-- overseeing persistent storage, both for the Supervisor's own use (e.g.,
-  holding the inbound and outbound message queues) and for the storage of
-  persistent objects belonging to User Code.
+- overseeing persistent storage on behalf of the Vat, both for the Supervisor's
+  own use (e.g., holding the inbound and outbound message queues) and for the
+  storage of persistent objects belonging to User Code.
 
 - providing other system level services to User Code as we see fit to provide,
   potentially including process termination, access to other communications
   channels (e.g., HTTP), clocks, timers, and so on. The list of possible
   services that might be included here is open ended and potentially large,
   though of course we'll want to constrain and thoroughly specify it in the
-  final design.
+  final design.  Some of these services may be provided by syscalls that the
+  Superviser makes to the Kernel.
 
 User Code is a bundle of arbitrary, user-provided JavaScript that is executed
 within a compartment that the Supervisor creates and manages for that purpose.
@@ -234,24 +235,25 @@ At bottom, any given message is sent from one Object to another.  However, to
 describe how things actually work we also need to consider the role of Vats and
 Clusters.  In particular, a message sent to an Object in another Vat within the
 same Cluster as the sender needs to be handled rather differently from a message
-sent to an Object in a Vat in a different Cluster.
+sent to an Object in a different Cluster.
 
 Within a Cluster, a message sent by an Object in Vat A to a different Object in
 Vat B is transferred from the sender to the receiver via the Kernel.  The Kernel
-needs to be able to determine, based solely on the Object Reference itself,
-which Vat to deliver the message to, and in what form to deliver it such that
-the receiving Vat's Supervisor will understand which of its Objects is to be the
-actual recipient.
+needs to be able to determine, based solely on the target Object Reference
+itself, which Vat to deliver the message to, and in what form to deliver it such
+that the receiving Vat's Supervisor will understand which of its Objects is to
+be the actual recipient.
 
 The primary way (aside from bootstrapping, about which more in a moment) that a
 Vat could know the identity of an Object outside itself is if the reference to
 that Object had previously been imported into the Vat in the arguments of an
 earlier message, which in turn means that that Object Reference had to have been
 exported by the originating Vat as part of (or prior to) sending that earlier
-message.  Export preceding import means that the Kernel is always able to
-associate any Object Reference with the Vat that exported it, and thus knows
-where to deliver any subsequent message addressed to that same Reference from a
-different Vat.
+message.  Export preceding import means that the Kernel sees the Object
+Reference before the receiving Vat does, and is thus always able to associate
+any Object Reference found in a message with the Vat that exported it, and thus
+knows where to deliver any subsequent message addressed to that same Reference
+from some other Vat.
 
 In order for this process of Reference begetting Reference not to lead to
 infinite regress, some kind of bootstrap mechanism is required, else there'd be
@@ -262,61 +264,62 @@ an initial **ROOT OBJECT**, a Reference to which is exported to the creator as
 the result of the Vat creation operation.  If the Vat was created by the action
 of User Code in another Vat, this Root Object Reference is delivered to the
 creator Object as the return value from its invocation of the Vat creation
-operation.  If the Vat was created by an action of the user using the Console,
-the Root Object Reference is placed into the user's Petname table for potential
-future use in operations commanded via the Console (see the discussion of
-Petnames below).
+operation.  If the Vat was created by user Console action, the Root Object
+Reference is placed into the user's Petname table for potential future use in
+operations commanded via the Console (see the discussion of Petnames below).
 
 The logic for messages between Objects in separate Clusters does not map
-directly to that for messages between Objects in Vats within the same Cluster.
-The first important difference is that an observer outside a given Cluster has
-no way to know which of that Cluster's Vats a given Object Reference feeds into.
-On the other hand, there's no particular reason for this outside observer to
-know or care about which specific Vat it is either.  Instead, we consider the
-internal organization of a Cluster to be the Cluster's private business.
-Outside an Object's containing Cluster we only associate a Reference to it with
-the Cluster itself.  Another way of putting this is: since you don't have
-visibility into the inner workings of a Cluster, you must treat all the Objects
-exported from the Cluster as if the Cluster was a single giant Vat, and that any
-finer-grained distinction within that Cluster that you might become aware of is
-an illusion presented to you by the Cluster's Kernel.  The logic of References
-begetting References via message passing in the intra-Cluster case is
+directly to that for messages between Objects in Vats within the same Cluster,
+although the principles involved are closely related.  The first important
+difference is that an observer outside a given Cluster has no way to know which
+of that Cluster's Vats a given Object Reference feeds into.  On the other hand,
+there's no particular reason for this outside observer to know or care about
+which specific Vat it is either.  Instead, we consider the internal organization
+of a Cluster to be the Cluster's private business.  Outside an Object's
+containing Cluster we only associate a Reference to that Object with the Cluster
+itself.  Another way of putting this is: since you don't have visibility into
+the inner workings of a Cluster, you must treat all the Objects exported from
+the Cluster as if the Cluster was a single giant Vat, and that any finer-grained
+distinction within that Cluster that you might become aware of is an illusion
+presented to you by the Cluster's Kernel.  The logic of References begetting
+References via message passing in the intra-Cluster (i.e., Vat-to-Vat) case is
 recapitulated in the inter-Cluster case, but at the granularity of Clusters
 rather than the granularity of Vats.
 
 A second, and probably more important, difference is that between Clusters there
-is no entity analogous to a Kernel possessing visibility onto all the Object
-Reference relationships that are in play between Clusters.  Instead, Clusters
-connect to each other in an arbitrary peer-to-peer network rather than via the
-star topology that the Kernel organizes its Vats into.  This has important
+is no single entity analogous to a Kernel that knows what all the References are
+that have been exported are and who exported them.  Instead, Clusters connect to
+each other in an arbitrary peer-to-peer network rather than via the star
+topology that the Kernel organizes its Vats into.  This has important
 implications with respect to how connectivity between Objects is bootstrapped
 across Cluster boundaries.
 
 Whereas Vats are created by other Vats via the Kernel or by the user via the
-Console, new Clusters are created by the autonomous actions of users, external
-to any pre-existing Cluster (e.g., a user boots a new Cluster instance on their
-machine and connects it to the internet).  In particular, the Cluster per se has
-no notion of a Root Object, since in its initial state a Cluster need not have
-any Vats at all.  Once the Cluster *does* have Vats (either through later user
-action via the Console or as a consequence of configuration information provided
-as part of Cluster creation), these Vats (or rather, the Objects within them)
-have no a priori connection to anything, so *initial* connectivity between
-Clusters cannot be established purely by reference passing.  Instead, we require
-some means for a Cluster's user, or software running on the user's behalf, to
-publish the equivalent of an Object Reference in a form that can be communicated
-out of band to the users of other Clusters, who in turn need a means to accept
-these and convert them into regular Object References of their own.  To this
-end, the Kernel has the capability to translate between Object References, which
-have meaning in the context of messages between Objects as represented in the
-implementation of the inter-object message passing scheme, and **OCAP URLS**,
-which are text strings that can be communicated via pretty much any means you
-like (email, SMS, PostIt notes, QR codes on the sides of buses, etc.).  The two
-directions of translation (from Ocap URL to Object Reference and vice versa) are
-treated as capabilities that are made available to the user via the Console.
-From the Console these capabilities may be used directly or selectively granted
-to Objects to which the user has access.
+Console, new Clusters are created strictly by the autonomous actions of users,
+external to any pre-existing Cluster (e.g., a user boots a new Cluster instance
+on their machine and connects it to the internet).  In particular, the Cluster
+itself has no notion of a Root Object, since in its initial state a Cluster need
+not have any Vats at all.  Once the Cluster *does* have Vats (either through
+later user action via the Console or as a consequence of configuration
+information provided as part of Cluster creation), these Vats (or rather, the
+Objects within them) have no a priori connection to anything, so *initial*
+connectivity between Clusters cannot be established purely by reference passing.
+Instead, we require some means for a Cluster's user, or software running on the
+user's behalf, to publish the equivalent of an Object Reference in a form that
+can be communicated out of band (i.e., in something other than an Object to
+Object message) to the users of other Clusters, who in turn need a means to
+accept these and convert them into regular Object References that they can use
+normally.  To this end, the Kernel has the capability to translate between
+Object References, which only have meaning in the context of messages between
+Objects as represented in the implementation of the inter-object message passing
+scheme, and **OCAP URLS**, which are text strings that can be communicated via
+pretty much any means you like (email, SMS, PostIt notes, QR codes on the sides
+of buses, etc.).  The two directions of translation (from Ocap URL to Object
+Reference and vice versa) are treated as capabilities that are made available to
+the user via the Console.  From the Console these capabilities may be used
+directly or selectively granted to Objects to which the user has access.
 
-Taken all together, the arrangements discussed above imply five different
+Taken all together, the arrangements discussed above yield five different
 possible forms an Object Reference may take depending on context:
 
 - A **VREF** (short for "vat reference") designates an Object within the scope
@@ -331,9 +334,10 @@ possible forms an Object Reference may take depending on context:
   between one Vat and another.  A KRef is generated and assigned by the Kernel
   whenever an Object reference is imported into or exported from a Vat for the
   first time.  KRefs are strictly internal to the Kernel implementation.  (Note:
+  in principle KRefs are not strictly required, but the for practical purposed
   the differentiation between VRefs and KRefs is important because it enables
-  the Kernel to maintain 2N Reference mapping tables for N Vats rather than
-  having to potentially maintain N<sup>2</sup> mapping tables.)
+  the Kernel to maintain 2N Reference translation tables for N Vats rather than
+  having to potentially maintain N<sup>2</sup> translation tables.)
 
 - An **RREF** (short for "remote reference") designates an object within the
   scope of an established point-to-point communications Channel between two
@@ -400,16 +404,16 @@ IP address assignment, firewalls, proxies, and all the other myriad ways that
 the IT organizations of the world have gummed up the proper functioning of
 TCP/IP networks over the years.  Unless and until proven otherwise, I'm going to
 assume we can use one of the several pre-existing solutions to this problem that
-clever people have devised rather, than trying to invent our own workaround.  (A
+clever people have devised, rather than trying to invent our own workaround.  (A
 couple of plausible candidates that various folks have pointed out are
 [libp2p](https://docs.libp2p.io/concepts/introduction/overview/) and
-[p2panda](https://p2panda.org/); no doubt there are others as well).  However, we do
-need to acknowledge that whatever solution we adopt will most likely end up as a
-key part of our network stack, since it will almost certainly need to be baked
-into our design at a fairly fundamental level.  Consequently, for the time being
-I'm just going to treat this as a solved problem, making the naive but useful
-presumption that one computer can make a connection to another at will, while
-handwaving away all the complications.
+[p2panda](https://p2panda.org/); no doubt there are others as well).  However,
+we do need to acknowledge that whatever solution we adopt will most likely end
+up as a key part of our network stack, since it will almost certainly need to be
+baked into our design at a fairly fundamental level.  Consequently, for the time
+being I'm just going to treat this as a solved problem, making the naive but
+useful presumption that one computer can make a connection to another at will,
+while handwaving away all the complications.
 
 An Ocap URL needs to contain several distinct pieces of information:
 
@@ -458,7 +462,7 @@ maintain.  (Note also that all the extant schemes I've looked at assume
 Vat-to-Vat connectivity, whereas we'll be connecting Clusters, but I don't think
 this difference will have a substantive impact on our fundamental design.)
 
-Identifying a Vat using the its public key fingerprint is a way to verify that a
+Identifying a Vat using its public key fingerprint is a way to verify that a
 connection has been made to the proper endpoint as part of setting up a secure
 communications pathway.  This is one of the jobs traditionally performed by TLS.
 However, in order to authenticate that a communications counterparty is the one
@@ -511,12 +515,12 @@ potential security vulnerabilities, and bypass a lot of complicated, difficult
 to understand, and error prone administrative procedures (the latter being
 particularly important if we want this to be used by ordinary users in their
 browsers rather than just by professional IT people).  Note that one of the main
-things that distinguishes YURL approach from the `cap` URL scheme and its
+things that distinguishes the YURL approach from the `cap` URL scheme and its
 variants is that while both make use of a public key fingerprint embedded in the
 URL, YURLs leverage the preexisting authentication machinery of TLS, while `cap`
-URLs require the implementor to perform the Vat authentication themselves.  On
-the other hand the the `cap` scheme is a bit more flexible in its support for an
-explicit search path, though the value of this is perhaps questionable.
+URLs require the implementor to perform the Vat authentication step themselves.
+On the other hand, the `cap` scheme is a bit more flexible in its support for
+an explicit search path, though the value of this is perhaps questionable.
 
 (***OPEN DESIGN QUESTIONS** given some of the above described variations and
 tradeoffs: (1) should we simply adopt one of the existing URL schemes or are we
@@ -552,8 +556,8 @@ themselves are shielded from having to know the particulars of how they talk to
 each other.  (In particular, for clarity of exposition I'm deliberately
 describing things here using Unix-like abstractions such as processes and pipes,
 though in the browser environment we'll more likely be wrapping the
-aforementioned abstraction layer around web workers and their associated browser
-APIs.)
+aforementioned abstraction layer around pages, iframes, web workers, and their
+associated browser APIs such as `PostMessage`.)
 
 Between any two kinds of components we define an interface that specifies what
 the allowed messages in each direction are and what operations they invoke.
@@ -567,22 +571,22 @@ separately from listing which interfaces those methods are exposed on.
 ### Message Translation
 
 One operation that is needed in various places is message translation, wherein a
-marshaled Object Message is converted from the form needed in one frame of
-reference to that needed in another.  For example, transferring a message from
-the Kernel to some Vat requires converting all the KRefs it contains to that
-Vat's corresponding VRefs.  While this minimally includes simply mapping the
-various Object Reference strings through a table, importing an the Object into
-some context where it was previously unknown may also require generating a new
+marshaled message is converted from the form needed in one frame of reference to
+that needed in another.  For example, transferring a message from the Kernel to
+some Vat requires converting all the KRefs it contains to that Vat's
+corresponding VRefs.  While this minimally includes simply mapping the various
+Object Reference strings through a table, importing an the Object into some
+context where it was previously unknown may also require generating a new
 Reference identifier for it in the receiving context.
 
 Although this design is not yet committing to a specific scheme for marshaling
-messages and related data values, any acceptable scheme will need to make it easy
-and efficient to find and translate Object References embedded in a message's
-encoded representation. Agoric's `capdata` and `smallcaps` schemes both satisfy
-this requirement, as does OCapN. For expository purposes I'll adopt the approach
-(and accompanying terminology) used by both of Agoric's schemes.  These schemes
-break the representation of a Data Object into two parts, labeled *`body`* and
-*`slots`*.
+Object Messages and related data values, any acceptable scheme will need to make
+it easy and efficient to find and translate Object References embedded in a
+message's encoded representation. Agoric's `capdata` and `smallcaps` schemes
+both satisfy this requirement, as does OCapN. For expository purposes I'll adopt
+the approach (and accompanying terminology) used by both of Agoric's schemes.
+These schemes break the representation of a Data Object into two parts, labeled
+*`body`* and *`slots`*.
 
 - `slots` is an array of strings, each of which is one of the Object References
   found in the Data Object being marshaled (nominally deduplicated, though this
@@ -607,13 +611,14 @@ elements in a standardized form. For our purposes, a message consists of:
   more complex Data Objects that may have further Object References or Data
   Objects embedded within them.
 - _result_ - a singular Object Reference indicating a promise that, when
-  settled, will constitute the result of the method invoked
+  settled, will be the return value (or failure exception) of the method invoked
 
 We will sometimes collectively refer to all the message elements _except_ the
 target as the _message payload_.  It is useful to distinguish this as its own
-abstraction because in some cases, a message may need to be handled or processed
-prior to the target being known.  For example, we may want to reuse a given
-message payload in order to send the same message to multiple recipients.
+abstraction because, in some cases, a message may need to be generated, handled,
+or processed prior to the target being known.  For example, we may want to reuse
+a given message payload in order to send the same message to multiple
+recipients.
 
 ### The Structure of Object References
 
@@ -626,10 +631,10 @@ need to reinvent the wheel here.
 
 #### Kernel References (KRefs)
 
-Object references in the Kernel distinguish between regular objects from
+Object references in the Kernel distinguish between regular objects and
 promises, since the latter require special handling. The pattern for KRefs will
 be `k`_`TN`_ where `k` indicates this is a KRef, _T_ is either `o` or `p` to
-indicate whether the referenced this is an object or a promise, and _N_ is an
+indicate whether the referenced thing is an object or a promise, and _N_ is an
 ordinal integer assigned by the kernel from a counter.  Thus, for example,
 `ko47` is Kernel object number 47, while `kp3` is Kernel promise number 3.
 
@@ -677,13 +682,13 @@ actually required.  Instead, each side uses `+` for entities that exist on its
 local end of the Channel and `-` for entities that exist on the remote end. We
 then follow the principle that each side is very polite and will always encode
 any messages it sends using the form understood by its counterpart.  This is
-accomplished via asymmetry in the `erefToKref` and `krefToEref` tables, where
-each `+` in a key in the `erefToKref` table is matched by a `-` in the
-corresponding value in the `krefToEref` table, and vice versa (whereas for VRefs
-the `erefToKref` and `krefToEref` tables implement a pure bidirectional
-mapping).  Thus when side A sends `ro+47` to side B, it is understood to refer
-to object #47 existing on side B, which will then be referred to as `ro-47` in any
-messages sent back from B to A that reference the same object.
+accomplished via asymmetry in the translation tables mapping between KRefs and
+RRefs, where each `+` in a key in the local-to-remote table is matched by a `-`
+in the corresponding value in the remote-to-local, and vice versa (whereas for
+VRefs the analagous tables implement a pure bidirectional mapping).  Thus when
+side A sends `ro+47` to side B, it is understood to refer to object #47 existing
+on side B, which will then be referred to as `ro-47` in any messages sent back
+from B to A that reference the same object.
 
 ### Ken
 
@@ -716,9 +721,9 @@ which is what this design is proposing. The basic outline is as follows:
       before processing it.
    2. After it has been persisted, acknowledge its receipt to the sender.
    3. Process each received message to completion, one at at time. Only persist
-      process state when completion is reached.
-   4. Persistent process state must include the contents of any additional
-      messages that were sent as part of this processing activity.
+      state changes resulting from that processing once completion is reached.
+   4. This persistent state must include the contents of any additional messages
+      that were sent as part of this message processing activity.
    5. These sent messages are only transmitted after they have been persisted.
    6. Only after a transmitted message has been acknowledged by its recipient
       can the message be removed from the sender's persistent record.
@@ -735,12 +740,13 @@ When an aborted process is restarted, part of its recovery procedure is to
 reconnect to any other processes it had been in communications with. Since it
 was persisting messages as they were received, it knows where it was in each
 incoming message stream and can request its counterpart on that stream to
-retransmit any messages that were missed.
+retransmit any messages that might have been sent subsequent to the most recent
+message it knows about.
 
-Each ENDPOINT of a connection between two processes can be both the source and
-the destination of messages. In particular, in the Ken framework each Endpoint
-is the source of an ordered stream of messages to its counterpart and the
-destination of a stream of messages going in the opposite direction.  Each
+Each **ENDPOINT** of a connection between two processes can be both the source
+and the destination of messages. In particular, in the Ken framework each
+Endpoint is the source of an ordered stream of messages to its counterpart and
+the destination of a stream of messages going in the opposite direction.  Each
 message in one of these streams contains a sequence number, an ordinal
 indicating the message's position in the stream, counting upwards monotonically
 from 1.  Sequence number counters in each direction are scoped to the Endpoint
@@ -811,15 +817,15 @@ The logic of message exchange with Remote `rem` goes like this:
    When `rem.recvQueue` is not empty:
    1. Pop `rmsg` off `rem.recvQueue`
    2. Set `rmsg.toSendQueue` to an empty collection
-   3. Process `rmsg`; any messages sent during processing are pushed onto
-      `rmsg.toSendQueue`
+   3. Process `rmsg` to completion; any messages sent during processing are
+      pushed onto `rmsg.toSendQueue`
    4. (Atomically) While `rmsg.toSendQueue` is not empty:
        1. Pop `smsg` off `rmsg.toSendQueue`
        2. Push `smsg` onto `smsg.target.sendQueue`
 
    When an acknowledgment of `seqnum` arrives from `rem`:
-   1. Delete all entries `rem.sentMsgs[n]` where `n <= seqnum`
-   2. Set `rem.sendAckAcount` to `seqnum`
+   1. Set `rem.sendAckAcount` to `seqnum`
+   2. Delete all entries `rem.sentMsgs[n]` where `n <= seqnum`
 
    When a retransmit request for `seqnum` arrives from `rem`:
    1. If `seqnum` <= `rem.sendAckCount`, raise a _SequenceFailure_ error
@@ -871,7 +877,7 @@ Channels are serviced round-robin. More complicated scheduling strategies are
 possible and might be worth exploring, but I think that at this stage in our
 design process we know too little about our requirements and our likely
 operating ecosystem to have actionable opinions about what, if any, alternative
-scheduling schemes might be desirable.
+scheduling schemes might be more desirable.
 
 Outbound from the Kernel, messages are transmitted immediately, though subject
 to whatever buffering the host operating system might employ.  In the fullness
@@ -1112,7 +1118,7 @@ Kernel maintains the following data:
 
 Initially, `erefToKref` and `krefToEref` are empty.
 
-In addition, the Kernel maintains a single global table that is independent of Endpoint:
+The Kernel also maintains a single global table that is independent of Endpoint:
 
 - `krefToEndpoint` -- A table mapping each KRef to the Remote Endpoint from
   which the Object Reference it denotes was imported
@@ -1122,7 +1128,7 @@ wrinkles:
 
    When a message `msg` arrives from Endpoint `ep`:
    1. Validate the sequence number according to normal Ken rules
-   2. Translate `msg` into `kmsg` by mapping it from the Endpoint namespace to
+   2. Translate `msg` into `kmsg` by mapping it from the Endpoint namespace into
       the Kernel namespace, replacing each Reference `r` in `msg` (`msg.target`,
       `msg.arguments.slots[]`, and `msg.result`) with `ep.erefToKref[r]`.  If
       there is no mapping table entry for `r` then:
@@ -1136,7 +1142,7 @@ wrinkles:
 
    When `ep.sendQueue` is not empty:
    1. Pop `kmsg` off `ep.sendQueue`
-   2. Translate `kmsg` into `msg` by mapping it from the Kernel namespace to
+   2. Translate `kmsg` into `msg` by mapping it from the Kernel namespace into
       the Endpoint namespace, replacing each Reference `r` in `kmsg` (`kmsg.target`,
       `kmsg.arguments.slots[]`, and `kmsg.result`) with `ep.krefToEref[r]`.  If
       there is no mapping table entry for `r` then:
@@ -1199,11 +1205,11 @@ exits.
 As discussed above, when an Object Reference is delivered to a Vat in a message
 for the first time, the Vat is said to _import_ that Reference.  Similarly, when
 a Vat transmits an Object Reference in a message for the first time, the Vat is
-said to _export_ that Reference.  (Note: In a possibly quixotic effort to short
-circuit some potential confusion, I'd like to highlight that these uses of the
-words "import" and "export" are distinct from the parallel use of the very same
-words in discussions of the JavaScript module system with its `import` and
-`export` keywords. If we had it to do all over again ... etc.)
+said to _export_ that Reference.  (Note: In a possibly quixotic effort to avoid
+some potential confusion, I'd like to highlight that these uses of the words
+"import" and "export" are distinct from the parallel use of the very same words
+in discussions of the JavaScript module system with its `import` and `export`
+keywords. If we had it to do all over again ... etc.)
 
 Reference imports and exports are important in the context of garbage
 collection.
@@ -1232,12 +1238,12 @@ Unfortunately, there are a couple of additional subtleties that further
 complicate this picture.
 
 The first subtlety is that we've been speaking loosely about a Vat referencing
-an imported Object, as if "referencing" was a singular kind of thing. However,
-there are actually two different senses of "reference" that both need to be
-accounted for.  An Object is said to be _reachable_ if it is possible to send a
-message to it or to store a reference to it in a property of some other object;
-this is the conventional sense in which we think of object references in the
-context of garbage collection.  An Object is said to be _recognizable_ if a
+an imported Object, as if "referencing" was a singular kind of activity.
+However, there are actually two different senses of "reference" that both need
+to be accounted for.  An Object is said to be _reachable_ if it is possible to
+send a message to it or to store a reference to it in a property of some other
+object; this is the conventional sense in which we think of object references in
+the context of garbage collection.  An Object is said to be _recognizable_ if a
 Reference to it has been used as a key in a weak collection of some kind (e.g.,
 a WeakMap or WeakSet). If an Object is recognizable but not reachable, it means
 that the Vat has no hold on the Object (i.e., the recognizing Vat is not
@@ -1268,9 +1274,9 @@ entities can easily overwhelm memory in other ways if costs are not imposed on
 them for doing so, and any such costs that _are_ imposed should address cyclic
 garbage as well. Nevertheless, it remains possible to wind up with a
 unreferenced distributed cycle by mistake, and thus a potentially expensive
-storage leak, even when people are deliberately trying not to.  This raises the
-***OPEN DESIGN QUESTION**: what priority should this problem have and how much
-do we care to invest in dealing with it?*
+storage leak, even when people are deliberately trying not to.  This raises
+another ***OPEN DESIGN QUESTION**: what priority should the cyclic GC problem
+have and how much do we care to invest in dealing with it?*
 
 ### Vats
 
@@ -1298,8 +1304,9 @@ The User Code Interface and Vat Services API are strictly internal to the Vat.
 Unlike almost all the other interfaces in this design, the User Code Interface
 is an asynchronous function call interface rather than a serialized data
 stream. The Supervisor dequeues an event from its run queue (put there by System
-Messages received via the Vat Management API) and dispatches it to the User
-Code, which then processes it to completion and returns to the Supervisor.
+Messages received via the Vat Management API) and, if it is an Object Message,
+dispatches it to the User Code, which then processes it to completion and
+returns to the Supervisor.
 
 The Vat Services API is a synchronous function call interface that the
 Supervisor provides to the User Code as part of the Vat startup procedure.  It
@@ -1515,7 +1522,7 @@ store with semantics similar to a JavaScript `Map`. While its version of the
 `set` operation supports writes to multiple keys in a single call, nowhere in
 the available documentation have I been able to find any indication whether
 these are written atomically or not (my suspicion is that they're _not_ atomic,
-since, if they were, I would expect it to be the kind of thing that would be
+since, if they were, I would expect that to be the kind of thing that would be
 advertised as a feature). Nor is there any indication as to whether one can
 assume that data is safely written to disk at the point that a write operation's
 result promise resolves.  Since this interface has no concept of a database
