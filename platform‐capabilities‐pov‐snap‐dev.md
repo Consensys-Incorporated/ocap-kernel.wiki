@@ -1,12 +1,22 @@
 # `pov: ur a snap dev`
 To arrive at a specification worth implementing, we work backwards from both the snap developer experience and the user experience we wish to deliver.
 
-For an illustrative example, consider that you want to implement a snap which connects to a proxy email service. As a snap developer, you have skimmed the documentation, and you know that:
+The main thing I would hope for as a snap developer is that the development process "should just work". With just a basic overview of the concepts, I want to be able to actually build something as quickly as possible, and
+- never be caught in a development state that doesn't point me toward resolving any outstanding issues
+- be notified as soon as possible that there _are_ outstanding issues
+- ideally, have everything well-documented / verbose enough to let my AI assistant take a lot of the burden
+
+These in mind, the following is written from the POV of me, supposing
+- I have used a MetaMask snap but know nothing of the codebase
+- I want to make what I think is a relatively simple snap
+- I am learning a new programming paradigm, toolset, etc. along the way
+
+For an illustrative example, consider that I want to implement a snap which connects to a proxy email service. As a snap developer, I have skimmed the documentation, and I know that:
 - snaps code uses a special export syntax `Far` for objects which can "escape a vat"
-- any javascript capabilities which can "escape a vat" are "locked down", so instead of finding them in their usual place you have to import them from `@metamask/platform`
+- any javascript capabilities which can "escape a vat" are "locked down", so instead of finding them in their usual place I have to import them from `@metamask/platform`
 - capabilities inherent to the user's MetaMask application, such as accessing the user state or the ui, are also imported from `@metamask/platform`.
 
-You copy the code from `example-vats/hello-world.js` into `my-vat.js` and futz around with it until you get something that makes sense to you.
+I copy the code from `example-vats/hello-world.js` into `my-vat.js` and futz around with it until I get something that makes sense to me.
 
 ```ts
 // A vat-escapable capability
@@ -41,13 +51,13 @@ export function buildRootObject() {
 }
 ```
 
-When you `snap test` your code, a test named `hello-world.test.ts` runs and fails, and then you see the following message.
+When I `snap test` my code, a test named `hello-world.test.ts` runs and fails, and then I see the following message.
 ```
 The following vats have unconfigured platform capabilities:
 - my-vat: ['https:fetch', 'ui:notify']
 ```
 
-In `my-snap/capabilities.ts`, you see the following code.
+In `my-snap/capabilities.ts`, I see the following code.
 ```ts
 import { log } from '@metamask/capabilities/logger';
 
@@ -60,7 +70,7 @@ export default {
 };
 ```
 
-Which you and your vibrant code assistant manage to finagle into a shape like this.
+Which I and ny vibrant code assistant manage to finagle into a shape like this.
 
 ```ts
 import { fetch } from '@metamask/capabilities/https';
@@ -85,11 +95,11 @@ export default {
 };
 ```
 
-You delete `hello-world.test.ts` and run `snap test` again, but nothing happens. No news is good news!
+I delete `hello-world.test.ts` and run `snap test` again, but nothing happens. No news is good news!
 
-You run `snap build` and your snap builds!
+I run `snap build` and my snap builds!
 
-You go test it out with `snap install` and a browser opens which displays a modal like this:
+I go test it out with `snap install` and a browser opens which displays a modal like this:
 
 ```
 The snap "my-snap" requests the following capabilities:
@@ -110,23 +120,23 @@ The snap "my-snap" requests the following capabilities:
 
 ```
 
-You try to press the `LGTM` button but it is disabled. You realize you can check the checkboxes on the capabilities, and once you check them all, the button becomes clickable. You click and the browser exits. You see the following message in your terminal.
+I try to press the `LGTM` button but it is disabled. I realize I can check the checkboxes on the capabilities, and once I check them all, the button becomes clickable. I click and the browser exits. I see the following message in my terminal.
 
 ```
 Install complete.
 ```
 
-When you `snap run`, a browser opens to your MetaMask homepage. It turns out the hyperlink you set up actually works and returns four mock emails. Consequently, the browser instance that just opened notifies you with the following.
+When I `snap run`, a browser opens to my MetaMask homepage. It turns out the hyperlink I set up actually works and returns four mock emails. Consequently, the browser instance that just opened notifies me with the following.
 
 ```
 You have 4 new messages
 ```
 
-A few moments later, your phone's MetaMask—which is also configured with your developer SRP—shows you the same message.
+A few moments later, my phone's MetaMask—which is also configured with my developer SRP—shows me the same message.
 
-You `snap run` again and you get the same behavior.
+I `snap run` again and I get the same behavior.
 
-Two minutes later, you `snap run` again and you see:
+Two minutes later, I `snap run` again and I see:
 
 ```
 CapabilityError: The vat "my-snap:my-vat" cannot "ui:notify".
