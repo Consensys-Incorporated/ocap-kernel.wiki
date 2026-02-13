@@ -23,14 +23,14 @@ The foundational building block will be the existing kernel services
 mechanism. A configured I/O channel will be presented to a vat as a kernel
 services object, with two methods:
 
-#### `async read<T>(): Promise<AsyncIterable<T>>`
+#### `async read<T>(): Promise<T | null>`
 
-returns an `AsyncIterable` that iterates over inputs arriving on the
-associated channel.
+returns the next available piece of input arriving on the associated channel,
+or `null` if the channel has disconnected or has reached the end of its input stream.
 
 The type `T` of the input returned will vary depending on the nature of the
 channel. For a channel associated with a CLI, this would normally be a `string`
-containing a line of input, but other possiblities include a `string` containing
+containing a line of input, but other possibilities include a `string` containing
 an arbitrary chunk of character input (i.e., not necessarily a single line), a
 `char` array, or a `Uint8Array` of raw bytes.
 
