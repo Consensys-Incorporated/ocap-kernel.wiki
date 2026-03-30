@@ -31,11 +31,11 @@ more constrained. The protocols that have seen success qualify less as service
 predicated on the consumer knowing in advance precisely what they are looking
 for. These mechanisms are typically designed to support two types of consumers:
 
-    - Users, who wish to make use of some well understood category of service
-      through the mediation of local applications or OS functionality.
+* Users, who wish to make use of some well understood category of service through
+  the mediation of local applications or OS functionality.
 
-    - Developers, who wish to have a thing they are developing make use of the
-      service.
+* Developers, who wish to have a thing they are developing make use of the
+  service.
 
 In either case, everything exists within a pre-established subject domain that
 everybody involved already understands. A great example of this is printing:
@@ -187,12 +187,12 @@ Notably, this capability matching operation is essentially just another framing
 of the service discovery challenge. However, thinking about it in this problem
 context helps highlight different ways it might be approached:
 
-    - Offering first: a service publishes a description of what it has to offer,
-      then potential clients match their needs against this.
+* Offering first: a service publishes a description of what it has to offer,
+  then potential clients match their needs against this.
 
-    - Requesting first: a potential client presents its wants to a service and
-      the service proposes a subset of what it has available that is responsive
-      to those.
+* Requesting first: a potential client presents its wants to a service and
+  the service proposes a subset of what it has available that is responsive
+  to those.
 
 One important difference between these is where it puts the primary burden of
 matching computation: on the service provider or on the potential client. In
@@ -321,84 +321,84 @@ this more than once to put together the model in your head. Sorry.
 
 First, some definitions and terminological conventions:
 
-    - "service": Something that somebody does that somebody else might want done.
-      In the model being presented here, a service is realized by code running in
-      a vat.
+* "service": Something that somebody does that somebody else might want done.
+  In the model being presented here, a service is realized by code running in
+  a vat.
 
-    - "service provider": The somebody who does the thing. The service provider
-      hosts the service vat in an ocap kernel that it trusts, and determines the
-      code that runs in it.
+* "service provider": The somebody who does the thing. The service provider
+  hosts the service vat in an ocap kernel that it trusts, and determines the
+  code that runs in it.
 
-    - "service vat": A vat running code determined by the service provider, which
-      actually does the work of providing the service.
+* "service vat": A vat running code determined by the service provider, which
+  actually does the work of providing the service.
 
-    - "contact vat": A vat running code determined by the service provider, which
-      contains the contact endpoint for the service. The service vat and the
-      contact vat may be the same.
+* "contact vat": A vat running code determined by the service provider, which
+  contains the contact endpoint for the service. The service vat and the
+  contact vat may be the same.
 
-    - "service consumer": The somebody who wants the thing done. The service
-      consumer is presumed to be non-local, that is, it is not presumed to be code
-      hosted in a vat within the kernel that the service provider is using, nor
-      that it is code hosted in a vat at all, nor indeed that it is even code.
+* "service consumer": The somebody who wants the thing done. The service
+  consumer is presumed to be non-local, that is, it is not presumed to be code
+  hosted in a vat within the kernel that the service provider is using, nor
+  that it is code hosted in a vat at all, nor indeed that it is even code.
 
-    - "service API": A specific method interface on for the service, via which the
-      service consumer makes requests to the service provider to perform the
-      service.
+* "service API": A specific method interface on for the service, via which the
+  service consumer makes requests to the service provider to perform the
+  service.
 
-    - "service description": A JSON-serializable data object that describes a
-      service, consisting at the top level of three parts:
+* "service description": A JSON-serializable data object that describes a
+  service, consisting at the top level of three parts:
 
-        - A formal specification of the service API: names of methods, the
-          types and order of the arguments to those methods, the types of the
-          return values (if any) from those methods, plus the same kinds of
-          specifications for any objects or ocaps that are passed in as
-          arguments or returned from methods.
+  * A formal specification of the service API: names of methods, the
+    types and order of the arguments to those methods, the types of the
+    return values (if any) from those methods, plus the same kinds of
+    specifications for any objects or ocaps that are passed in as
+    arguments or returned from methods.
 
-        - An informal description of the service itself (i.e., what it does
-          and what you'd use it for) and of the various elements in the API
-          specification, all presented in natural language that can be
-          understood by a human or LLM.
+  * An informal description of the service itself (i.e., what it does
+    and what you'd use it for) and of the various elements in the API
+    specification, all presented in natural language that can be
+    understood by a human or LLM.
 
-        - An ocap URL for the service's contact endpoint. Note that this is a
-          URL rather than a direct ocap reference so that the service
-          description can be published outside the ocap ecosystem as a pure
-          data object.
+  * An ocap URL for the service's contact endpoint. Note that this is a
+    URL rather than a direct ocap reference so that the service
+    description can be published outside the ocap ecosystem as a pure
+    data object.
 
-    - "service endpoint": a service provider ocap implementing the service API.
+* "service endpoint": a service provider ocap implementing the service API.
 
-    - "contact endpoint": a service provider ocap implementing the contact
-      protocol, allowing a possible service consumer to learn about the service
-      and initiate contact with it.
+* "contact endpoint": a service provider ocap implementing the contact
+  protocol, allowing a possible service consumer to learn about the service
+  and initiate contact with it.
 
-    - "contact protocol": the method interface of contact endpoints. It is the
-      same for all contact endpoints and is specified by this design. It provides
-      methods to:
+* "contact protocol": the method interface of contact endpoints. It is the
+  same for all contact endpoints and is specified by this design. It provides
+  methods to:
 
-        - Obtain the service description.
+  * Obtain the service description.
 
-        - Initiate (or attempt to initiate) contact with the service itself.
+  * Initiate (or attempt to initiate) contact with the service itself.
 
-        - Learn about affiliated, related, and alternative services (optional).
+  * Learn about affiliated, related, and alternative services (optional).
 
-    - "service matcher": something that collects service descriptions and enables
-      potential service consumers to match their needs and desires against what's
-      in the collection. The address of the service matcher and the protocols for
-      interacting with it are expected to be well known to the specific population
-      of service providers and service consumers that it is intended to serve.
+* "service matcher": something that collects service descriptions and enables
+  potential service consumers to match their needs and desires against what's
+  in the collection. The address of the service matcher and the protocols for
+  interacting with it are expected to be well known to the specific population
+  of service providers and service consumers that it is intended to serve.
 
-      Note that this definition is deliberately vague with respect to the scope
-      of services collected, the scope of availability of the service matcher
-      itself, and in particular the mechanism by which this matching operation is
-      performed. While I expect the latter to be some kind of LLM-like or
-      LLM-entangled process finding associations between service descriptions and
-      comparably loose descriptions of requirements or desiderata, the details
-      are intentionally left open to experimentation. The details of the
-      protocols for interacting with the service matcher are also left open. I do
-      expect this document to eventually include a draft design for some concrete
-      realization of this in order to actually implement a first cut of the
-      service discovery model I'm advocating here. I simply want to emphasize
-      that the fundamental model itself is generally agnostic as to what that
-      design is.
+  Note that this definition is deliberately vague with respect to the scope
+  of services collected, the scope of availability of the service matcher
+  itself, and in particular the mechanism by which this matching operation is
+  performed. While I expect the latter to be some kind of LLM-like or
+  LLM-entangled process finding associations between service descriptions and
+  comparably loose descriptions of requirements or desiderata, the details
+  are intentionally left open to experimentation. The details of the
+  protocols for interacting with the service matcher are also left open. I do
+  expect this document to eventually include a draft design for some concrete
+  realization of this in order to actually implement a first cut of the
+  service discovery model I'm advocating here. I simply want to emphasize
+  that the fundamental model itself is generally agnostic as to what that
+  design is.
 
 ## How this might work
 
@@ -431,25 +431,25 @@ cleaner extensibility hook given the dynamism that some access models may
 require. That is what this example will describe, but we should consider that
 this remains a design choice that probably warrants further attention.)
 
-    - Public API: Provider returns a service endpoint.
+* Public API: Provider returns a service endpoint.
 
-    - Permissioned API: Provider returns a descriptor that indicates the flavor of
-      permission credentials that will required plus and an ocap to submit these
-      to. The result of that submission will in turn, asssuming success, be a
-      service endpoint. In principle this could be extended to encompass multiple
-      rounds of message exchange. For example if access requires payment, the
-      Provider might give a price quote before the Consumer submits payment
-      authorization.
+* Permissioned API: Provider returns a descriptor that indicates the flavor of
+  permission credentials that will required plus and an ocap to submit these
+  to. The result of that submission will in turn, asssuming success, be a
+  service endpoint. In principle this could be extended to encompass multiple
+  rounds of message exchange. For example if access requires payment, the
+  Provider might give a price quote before the Consumer submits payment
+  authorization.
 
-    - Validated client: Provider returns an ocap to which Consumer submits a vat
-      code bundle, possibly accompanied by various validation certificates.
-      Provider verifies these certificates, if any, and performs whatever
-      additional validation checks of its own that it wants. Assuming these all
-      pass muster, Provider launches a vat containing the submitted code bundle,
-      passing it the service endpoint as one of its endowments. It then returns a
-      reference to the vat root (or possibly another ocap returned by some API
-      call specified by whatever standard we have for how a validated client vat
-      is configured) to the Consumer.
+* Validated client: Provider returns an ocap to which Consumer submits a vat
+  code bundle, possibly accompanied by various validation certificates.
+  Provider verifies these certificates, if any, and performs whatever
+  additional validation checks of its own that it wants. Assuming these all
+  pass muster, Provider launches a vat containing the submitted code bundle,
+  passing it the service endpoint as one of its endowments. It then returns a
+  reference to the vat root (or possibly another ocap returned by some API
+  call specified by whatever standard we have for how a validated client vat
+  is configured) to the Consumer.
 
 All of the above is speculative and conditional, and makes use of a lot of
 abstractions that are only vaguely or partially defined. The next step is to
