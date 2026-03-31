@@ -85,7 +85,7 @@ unaware of: the older practice of freely passing around designations while
 relying on confused-deputy-prone ACL mechanisms to secure access to what the
 designations designate leads to a lot of practical confusion. In particular, we
 get a lot of confusion surrounding what linguists like to call the use vs.
-mention distinction. Ocaps, in contrast, compell you to be clear on this
+mention distinction. Ocaps, in contrast, compel you to be clear on this
 distinction by dint of simply decreeing that all references are use references
 and that mention references aren't a thing. However, though we are now
 unambiguously clear on what a reference *is*, we are left without a useful means
