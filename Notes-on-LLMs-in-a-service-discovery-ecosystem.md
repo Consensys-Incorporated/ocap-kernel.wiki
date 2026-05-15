@@ -268,7 +268,7 @@ environment that you either control yourself or trust to behave in a manner
 compatible with your interests.
 
 In such an arrangement, you have the option of wiring an object to its desired
-capabilities by having its actual coded delivered into the trusted execution
+capabilities by having its actual code delivered into the trusted execution
 environment to run. The actual wielding of the capability takes place there,
 with more remote parties only having to be trusted to honestly express their
 intentions, which can be defined tautologically as whatever intentions they
